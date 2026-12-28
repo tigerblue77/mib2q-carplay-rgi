@@ -9,7 +9,8 @@
 #      <file>.carplay-stock and patched cleanly from that stock source. A failure here removes
 #      what was prepared: the running system was not touched.
 #   2. Switch: renames and removals only, so the unit is between two versions for a moment, not
-#      for the length of the install. Re-running is idempotent; uninstall restores every
+#      for the length of the install. Our Java leaves first and comes back last, because it is
+#      the part that can keep the MMI on the boot logo. Re-running is idempotent; uninstall restores every
 #      .carplay-stock. (Staged install design: kamgurgul/mib2q-carplay.)
 #   3. All runtime env knobs live in /mnt/app/root/hooks/carplay.env; startup scripts
 #      are static and never mutated by the installer.
@@ -131,8 +132,10 @@ switch_over() {
             { echo "FAILED wireless autostart install ($*)"; abort_install; }
     fi
     echo "Switching to the prepared files..."
+    remove_java || { echo "FAILED remove the installed Java - run the install again, or the uninstaller"; exit 1; }
     failed=0
     while read -r op f _; do
+        case $op$f in mv*/lsd/jars/carplay_hook*.jar) continue ;; esac   # enable_java
         case $op in
             mv) [ ! -e "$f.carplay-staged" ] || mv -f "$f.carplay-staged" "$f" || { echo "FAILED activate $f"; failed=1; } ;;
             restore) mv -f "$f.carplay-stock" "$f" || { echo "FAILED restore $f"; failed=1; } ;;
@@ -142,6 +145,16 @@ switch_over() {
     rm -f "$SWITCH" "$MADE"; SWITCH=; MADE=/dev/null
     sync
     [ "$failed" = 0 ] || { echo "FAILED (install): run the install again, or the uninstaller"; return 1; }
+}
+
+# The very last step: only a complete installation loads our Java.
+enable_java() {
+    [ -n "$JAVA_JAR" ] || return 0
+    sync
+    mv -f "$JARS/$JAVA_JAR.carplay-staged" "$JARS/$JAVA_JAR" ||
+        { echo "FAILED enable $JAVA_JAR - run the install again, or the uninstaller"; return 1; }
+    sync
+    echo "  Java enabled: $JAVA_JAR"
 }
 
 # ---- Core primitives ---------------------------------------------------------
@@ -192,6 +205,7 @@ stock_text_src() {
 
 STOCK_TRAIN=/mnt/app/root/.carplay-stock-train
 STOCK_TMP=/tmp/
+JARS=/mnt/app/eso/hmi/lsd/jars
 APP_DIR=/mnt/app/
 ETC_DIR=/mnt/system/etc/
 RUN_DIR=/ramdisk/
@@ -1582,6 +1596,7 @@ EOF
     prepare_wireless_and_flush "$WANT_RESET_PAIRINGS" || { sync; exit 1; }
     rm -f "$PENDING_RESET_MARK"
     check_usb_coding
+    enable_java || exit 1
 
     sync
     echo "========================================"
@@ -1621,6 +1636,7 @@ uninstall)
     repair_legacy_si_stock || { rm -f "$LIST"; exit 1; }
     check_stock || { rm -f "$LIST"; exit 1; }
     clean_leftovers
+    remove_java || { echo "FAILED (uninstall): could not remove the CarPlay Java"; rm -f "$LIST"; exit 1; }
     RESTORE_FAIL=0
     # Restore stock SI first before uninstall_wireless removes $SI_WIRELESS_DIR.
     if [ -e "$SI_BIN.carplay-stock" ]; then

@@ -11,7 +11,7 @@ reached the disk (harsher than the power-safe fs-qnx6). For every distinct state
     without any file left over from the interrupted run;
   - running the uninstaller instead gives the stock unit back, byte for byte.
 An install also has to leave every live file alone until all new files are prepared, switch
-with renames and removals only, and change nothing at all when it cannot finish preparing.
+with renames and removals only, load our Java only when everything else is in place, and change nothing at all when it cannot finish preparing.
 What this cannot show: QNX file system behavior, the real binary patchers and real timing.
 The unit's limits it does keep: no directory and no rename in /tmp, and no rmdir command.
 
@@ -128,6 +128,15 @@ def check_live(state, stock, complete):
         raise Failure('state after the cut\n    ' + '\n    '.join(odd[:12]))
 
 
+def check_java(state, whole):
+    """Our jar is only ever live in a complete installation."""
+    if any(unit.JARS + n in state for n in ('carplay_hook.jar', 'carplay_hook_cn.jar')):
+        def rest(s):   # the autostart is added first and finds nothing to start until the end
+            return {p: v for p, v in live(s).items() if not p.endswith(('/rc.local', '/boot.sh'))}
+        if rest(state) not in [rest(s) for s in whole]:
+            raise Failure('the CarPlay jar is live in a mixed installation')
+
+
 def live(state):
     return {p: v for p, v in files(state).items() if '.carplay-' not in p and not p.startswith('persist/')}
 
@@ -137,9 +146,10 @@ def check_switch(name, cuts, end):
     before, after = live(cuts[0][1]), live(end)
     first = next(i for i, (_, state, _) in enumerate(cuts) if live(state) != before) - 1
     last = max(i for i, (_, state, _) in enumerate(cuts) if live(state) != after)
-    # rc_local_manage.sh edits these two, each with its own rename, as the first step
+    # rc_local_manage.sh edits the boot scripts, each with its own rename, as the first step. The
+    # pairing reset works in /mnt/persist, between the renames and the Java.
     slow = [what for what, _, _ in cuts[first:last + 1]
-            if not re.match(r'(mv|rm|sync)\b', what) and not re.search(r'rc\.local|boot\.sh', what)]
+            if not re.match(r'(mv|rm|sync)\b', what) and not re.search(r'rc\.local|boot\.sh|/mnt/persist/', what)]
     if slow:
         raise Failure('%s: not only renames during the switch\n    %s' % (name, '\n    '.join(slow[:12])))
     print('%-32s %4d operations prepare, %d switch' % (name, first, last - first + 1), flush=True)
@@ -277,6 +287,7 @@ def drive(workers, args):
                 try:
                     if check == 'live':
                         check_live(state, stock, complete)
+                        check_java(state, (installed, older, wired_amp))
                         continue
                     runner.unit.write(state)
                     if check == 'again':
