@@ -21,6 +21,10 @@ if [ "$(uname)" = Linux ]; then
     nm -D --defined-only "$OUT/hook.so" | awk 'NF >= 3 { print $3 }' | sort > "$OUT/have"
     test -s "$OUT/want"
     cmp "$OUT/want" "$OUT/have" || { echo "aa_hook exports differ from aa_hook.exports.map"; exit 1; }
+    # aa_startup.sh: a process that got through loading the library has removed the file.
+    : > "$OUT/pending"
+    AA_HOOK_PENDING="$OUT/pending" LD_PRELOAD="$OUT/hook.so" /bin/true
+    [ ! -e "$OUT/pending" ] || { echo "loading the hook left AA_HOOK_PENDING"; exit 1; }
 fi
 
 cc $FLAGS -pthread "-DAA_UNPINNED_PATH=\"$OUT/unpinned\"" tests/aa_hook_gate_test.c -ldl -o "$OUT/gate"
