@@ -12,7 +12,7 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from tests.carplay_lab.mhi2q import disk, qnx6_fixture  # noqa: E402
+from tests.carplay_lab.mhi2q import disk, qnx6_fixture, writelog  # noqa: E402
 from tests.carplay_lab.mhi2q.qnx6 import Volume  # noqa: E402
 
 HOOK = "/root/hooks/libcarplay_hook.so"
@@ -52,6 +52,24 @@ def step(script, image):
         raise SystemExit("unknown script")
 
 
+def record(image, log):
+    """Log one harmless write, the first sector of the app volume as it already is, and a flush.
+
+    The fixture volumes are not copy-on-write, so logging the real change would only show that
+    a torn fixture is unreadable. test_power_cuts.py covers the replay of real write orders.
+    """
+    with open(image, "rb") as stream:
+        start = disk.partitions(stream)["app"][0]
+        stream.seek(start)
+        data = stream.read(writelog.SECTOR)
+    entries = ((start // writelog.SECTOR, 1, 0, 0), data), ((0, 0, writelog.FLUSH, 0), b"")
+    with open(log, "wb") as stream:
+        header = writelog.SUPER.pack(writelog.MAGIC, writelog.VERSION, len(entries), writelog.SECTOR)
+        stream.write(header.ljust(writelog.SECTOR, b"\0"))
+        for entry, content in entries:
+            stream.write(writelog.ENTRY.pack(*entry).ljust(writelog.SECTOR, b"\0") + content)
+
+
 def serve_screen(path):
     """Answer QMP with a picture that has bright labels where the menu has them."""
     server = socket.socket(socket.AF_UNIX)
@@ -74,7 +92,8 @@ def main():
     arguments = sys.argv[1:]
     script = Path(next(a for a in arguments if "control.sh" in a).split("file=")[1].split(",")[0]).read_text()
     image = next(f for a in arguments if "node-name=disk-file" in a for f in option("filename", [a]))
-    if "driver=blklogwrites" in " ".join(arguments) and not all(Path(f).exists() for f in option("filename", arguments)):
+    log = next((f for a in arguments if "node-name=log-file" in a for f in option("filename", [a])), None)
+    if log and not Path(log).exists():
         raise SystemExit("the write log must exist")
     with open("serial.log", "w") as serial:
         def say(*lines):
@@ -87,6 +106,8 @@ def main():
         say("MHI2Q_STEP_START")
         time.sleep(.4)
         step(script, image)
+        if log:
+            record(image, log)
         say("MHI2Q_STEP_RC 0")
         time.sleep(60)
 

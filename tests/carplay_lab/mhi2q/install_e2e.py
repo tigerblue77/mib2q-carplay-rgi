@@ -32,6 +32,7 @@ HOOK = "/mnt/app/root/hooks/libcarplay_hook.so"
 PERSIST_OWNED = ("/mnt/persist/carplay", "/mnt/persist/.carplay",
                  "/mnt/persist/var/app/carplay_")
 MENU_MARKERS = (b"MHI2Q_MENU_START", b"Lastmode application is active!")
+START = "MHI2Q_STEP_START"
 RC = "MHI2Q_STEP_RC"
 # How far a boot got, in order. A failed run reports these words, which quote nothing from the firmware.
 STAGES = {"MHI2Q_DISK_MOUNTED": "disk step done", "real QNX Screen server is up": "graphics up",
@@ -69,13 +70,16 @@ def step_script(command, env=None):
              f"while [ ! -e {CARD}/apps ] && [ $n -lt 20 ]; do sleep 1; n=$((n+1)); done",
              f"[ -e {CARD}/apps ] && echo MHI2Q_CARD_OK"]
     lines += [f"export {key}='{value}'" for key, value in (env or {}).items()]
-    lines += [command, "rc=$?", 'if [ "$rc" != 0 ]; then', WRITE_CHECK, "fi",
+    lines += [f"echo {START}", command, "rc=$?", 'if [ "$rc" != 0 ]; then', WRITE_CHECK, "fi",
               f'echo "{RC} $rc"', "sleep 600"]
     return MOUNT_CHECK + "\n".join(lines) + "\n"
 
 
 def menu_script(installed):
-    """Boot the HMI from disk. `installed` also requires the hook in dio_manager and the JAR in J9."""
+    """Boot the HMI from disk. `installed` also requires the hook in dio_manager and the JAR in J9.
+
+    With None (after a power cut) the HMI starts with whatever is there, without those checks.
+    """
     text = (disk_guest.HERE / "probe.sh").read_text()
     text = disk_guest.replace_once(text, "/mnt/app/armle/bin/pax -rf /dev/shmem/patch.tar\n", "")
     lines = ["CARPLAY_JAR=", f"for jar in {JARS}carplay_hook.jar {JARS}carplay_hook_cn.jar; do",
@@ -85,7 +89,8 @@ def menu_script(installed):
         text = disk_guest.replace_once(text, "/dev/shmem/libcarplay_hook.so", HOOK)
         text = disk_guest.replace_once(text, "/dev/shmem/carplay_hook.jar:", '"$CARPLAY_JAR"')
     else:
-        lines.append('test -z "$CARPLAY_JAR" || { echo MHI2Q_JAR_LEFT; exit 1; }')
+        if installed is False:
+            lines.append('test -z "$CARPLAY_JAR" || { echo MHI2Q_JAR_LEFT; exit 1; }')
         # Keep the environment and the menu launch; there is no patch to probe.
         start, end = text.index("LD_PRELOAD=/dev/shmem"), text.index('if test "$1" = menu')
         text = text[:start] + text[end:]
@@ -173,13 +178,13 @@ class Lab:
 
     def __init__(self, directory, kit, disk_kit, engine, timeout=600):
         self.directory, self.kit, self.disk_kit = Path(directory), kit, disk_kit
-        self.engine, self.timeout, self.boots = engine, timeout, 0
-        self.reached = []
+        self.engine, self.timeout = engine, timeout
+        self.boots, self.seconds, self.reached = 0, 0.0, []
 
-    def command(self, run, image, monitor):
+    def command(self, run, image, monitor, log=None):
         # The app and system partitions are on the disk, and the script replaces patch.tar.
         devices = ["-chardev", "null,id=keypad", "-netdev", "user,id=n0,restrict=on",
-                   "-device", "usb-net,netdev=n0", *disk.device_arguments(image)]
+                   "-device", "usb-net,netdev=n0", *disk.device_arguments(image, log)]
         command = guest_command(run, self.kit, self.engine, monitor, "virt,mhi2q-ehci=on",
                                 self.disk_kit / "disk.ifs", devices)
         keep, skip = [], (str(self.kit / "app.img"), str(self.kit / "system.img"))
@@ -190,8 +195,12 @@ class Lab:
             keep.append(item.replace("/patch.tar,", "/control.sh,"))
         return keep
 
-    def boot(self, name, script, image, accept):
-        """Boot, poll accept(trace, run, monitor) until it returns a value, then cut the power."""
+    def boot(self, name, script, image, accept, kill_after=None, log=None):
+        """Boot, poll accept(trace, run, monitor) until it returns a value, then cut the power.
+
+        With kill_after, the power is cut that many host seconds after the command started,
+        whatever the guest is doing, and the result is None. `log` records the disk writes.
+        """
         self.boots += 1
         run = self.directory / f"{self.boots:02d}-{name}"
         run.mkdir()
@@ -203,33 +212,38 @@ class Lab:
         with tempfile.TemporaryDirectory(prefix="mhi2q-", dir="/tmp") as control, \
                 (run / "host.log").open("wb") as host_log:
             monitor = Path(control) / "qmp"
-            process = subprocess.Popen(self.command(run, image, monitor), cwd=run,
+            process = subprocess.Popen(self.command(run, image, monitor, log), cwd=run,
                                        stdout=host_log, stderr=host_log)
-            deadline = time.monotonic() + self.timeout
+            deadline, started = time.monotonic() + self.timeout, None
             try:
                 while True:
                     serial = run / "serial.log"
                     trace = serial.read_bytes() if serial.exists() else b""
                     self.reached = [words for mark, words in STAGES.items() if mark.encode() in trace]
                     result = accept(trace, run, monitor)
+                    if started is None and START.encode() in trace:
+                        started = time.monotonic()
                     if result is not None:
+                        self.seconds = time.monotonic() - (started or time.monotonic())
                         return result
+                    if kill_after is not None and started and time.monotonic() - started >= kill_after:
+                        return None
                     if process.poll() is not None or b"MHI2Q_CONTROL_RETURNED" in trace:
                         raise RuntimeError(f"The guest stopped early; see {run}")
                     if time.monotonic() > deadline:
                         raise TimeoutError(f"Timed out; see {run}")
-                    time.sleep(.25)
+                    time.sleep(.05 if kill_after is not None else .25)
             finally:
                 if process.poll() is None:
                     process.kill()                           # no clean shutdown, by design
                 process.wait()
 
-    def run_step(self, name, command, image, env=None):
-        """Run an installer command to its end; return its exit code."""
+    def run_step(self, name, command, image, env=None, **options):
+        """Run an installer command; return its exit code, or None if kill_after came first."""
         def accept(trace, _run, _monitor):
             found = re.search(rb"^" + RC.encode() + rb" (\d+)\r?\n", trace, re.M)
             return int(found[1]) if found else None
-        return self.boot(name, step_script(command, env), image, accept)
+        return self.boot(name, step_script(command, env), image, accept, **options)
 
     def menu(self, name, image, installed):
         """Require the visible Audi menu and no fatal Java error."""

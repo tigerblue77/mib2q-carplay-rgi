@@ -6,6 +6,7 @@ driver (Documentation/filesystems/qnx6.rst, fs/qnx6). A QNX6 volume keeps two
 superblocks, each describing a complete snapshot. After a power cut the system
 continues from the valid one with the highest serial, and so does this reader.
 """
+import bisect
 from dataclasses import dataclass
 import hashlib
 import stat
@@ -57,6 +58,17 @@ class _Super:
     inodes: int
     blocks: int
     nodes: tuple             # (size, pointers, levels) for inodes, bitmap, long names
+
+
+def merge(ranges):
+    """Sort (start, end) ranges and join those that touch."""
+    merged = []
+    for start, end in sorted(ranges):
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    return merged
 
 
 class Volume:
@@ -254,7 +266,13 @@ class Volume:
         (start, end) byte ranges of the volume that may have been written.
         """
         cache = {} if cache is None else cache
-        tree = {}
+        tree, dirty = {}, merge(dirty)
+        starts = [start for start, _ in dirty]
+
+        def written(offset, end):
+            at = bisect.bisect_left(starts, end) - 1       # last range that starts before `end`
+            return at >= 0 and dirty[at][1] > offset
+
         for path, fields, runs in self.walk():
             size, uid, gid, mode = fields[0], fields[1], fields[2], fields[7]
             kind, content = "special", ""
@@ -265,8 +283,7 @@ class Volume:
                 content = self.data(runs).decode("utf-8", "surrogateescape")
             elif stat.S_ISREG(mode):
                 kind = "file"
-                touched = any(offset is not None and start < offset + length and offset < end
-                              for offset, length in runs for start, end in dirty)
+                touched = any(offset is not None and written(offset, offset + length) for offset, length in runs)
                 content = None if touched else cache.get((size, runs))
                 if content is None:
                     h = hashlib.sha256()
