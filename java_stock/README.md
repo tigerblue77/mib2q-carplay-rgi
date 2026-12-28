@@ -10,6 +10,9 @@ Each jar is the firmware's `lsd.jxe` (`ifs_hmi` image) run through `jxe2jar`: `s
 | `CN_MU1301_lsd.jar` | MHI2Q_CN_AUG22_P1301 (MU1301) | 60284923 |
 | `CN_MU1404_lsd.jar` | MHI2Q_CN_AUG22_P1404 (MU1404) | 60291829 |
 
+`trains.txt` maps every train that the installer accepts to its jar. To cover a train
+marked `-`, add its jar here and its name there.
+
 MU1301 was converted from the owner's `/ifs/lsd.jxe` (SHA-256
 `326d5bcda0751a857d22eda6975dfa25d449304644b8627b10d62fa51a678505`) via
 `src/jxe2jar.py` without any app-partition archives (30,348 classes; all

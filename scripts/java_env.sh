@@ -17,7 +17,13 @@ fi
 [ -n "${JAVA8_HOME:-}" ] || { echo "ERROR: no JDK 8 found; set JAVA8_HOME" >&2; exit 1; }
 OSGI_CP="$_JE_REPO/toolchain/java/org.osgi.framework-1.10.0.jar:$_JE_REPO/toolchain/java/org.osgi.util.tracker-1.5.4.jar"
 ASM_CP="$_JE_REPO/toolchain/java/asm-9.7.jar:$_JE_REPO/toolchain/java/asm-tree-9.7.jar:$_JE_REPO/toolchain/java/asm-analysis-9.7.jar"
-# A test that runs real stock HMI code skips cleanly without a jxe2jar checkout.
+# The class library of the unit, committed in jxe2jar.
+JCL_JAR="$JXE2JAR/libs/jcl/MHI2Q_US_AUG22_P5087_MU1316/jcl.jar"
+java_need_jcl() {
+    [ -f "$JCL_JAR" ] || { echo "SKIP ($1: needs a jxe2jar checkout; set JXE2JAR)"; exit 0; }
+}
+# A test that runs real stock HMI code skips cleanly without the out/ jars, which jxe2jar
+# builds from the firmware: a fresh checkout has an empty out/.
 java_need_jxe2jar() {
-    [ -d "$JXE2JAR/out" ] || { echo "SKIP ($1: needs a jxe2jar checkout with out/ jars; set JXE2JAR)"; exit 0; }
+    [ -f "$JXE2JAR/out/MU1316-final.jar" ] || { echo "SKIP ($1: needs a jxe2jar checkout with out/ jars; set JXE2JAR)"; exit 0; }
 }

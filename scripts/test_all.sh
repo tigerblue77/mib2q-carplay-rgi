@@ -162,6 +162,7 @@ for group in "${SELECTED_GROUPS[@]}"; do
             run_step "test_altscreen_validation_report" python3 tests/test_altscreen_validation_report.py
             ;;
         java)
+            run_step "audit_java_variants" bash -c 'bash scripts/build_java.sh && bash scripts/audit_java_variants.sh'
             run_step "test_java_transports" bash scripts/test_java_transports.sh
             run_step "test_pdc" bash scripts/test_pdc.sh
             run_step "test_partial360_preflight" bash scripts/test_partial360_preflight.sh

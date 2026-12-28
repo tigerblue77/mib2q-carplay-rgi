@@ -1,0 +1,12 @@
+# Stock classes of every train that the installer accepts (train_verified() in custom.sh),
+# read by scripts/audit_java_variants.sh.  "-": not extracted yet, so not checked.
+# train                 stock jar
+MHI2Q_US_AUG22_P5087    US_MU1316_lsd.jar
+MHI2Q_US_AUG22_P5145    -
+MHI2Q_ER_AUG22_P5092    EU_MU1329_lsd.jar
+MHI2Q_ER_AUG22_P5152    -
+MHI2Q_JP_AUG22_P1017    -
+MHI2Q_CN_AUG22_K1004    CN_MU1003_lsd.jar
+MHI2Q_CN_AUG22_P1002    -
+MHI2Q_CN_AUG22_P1301    CN_MU1301_lsd.jar
+MHI2Q_CN_AUG22_P1404    CN_MU1404_lsd.jar

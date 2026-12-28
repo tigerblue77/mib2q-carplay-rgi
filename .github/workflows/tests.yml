@@ -46,6 +46,19 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
           echo "JAVA8_HOME=$JAVA_HOME_8_X64" >> "$GITHUB_ENV"
 
+      # The class library of the unit, for the Java linkage audit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.group == 'java'
+        with:
+          repository: luka-dev/jxe2jar
+          ref: 367e99bee3c90e72de0de1edc1be0529258fd7f2
+          path: build/jxe2jar
+          sparse-checkout: libs/jcl/MHI2Q_US_AUG22_P5087_MU1316
+          persist-credentials: false
+      - name: Use the jxe2jar checkout
+        if: matrix.group == 'java'
+        run: echo "JXE2JAR=$GITHUB_WORKSPACE/build/jxe2jar" >> "$GITHUB_ENV"
+
       # The daemon crates use edition 2024 (Rust 1.85 or later).
       - name: Update Rust
         if: matrix.group == 'wireless'

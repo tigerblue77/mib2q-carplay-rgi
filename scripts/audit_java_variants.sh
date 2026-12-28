@@ -1,34 +1,47 @@
 #!/bin/bash
-# Each Java variant must link cleanly against every firmware it is installed on:
-#   build/carplay_hook.jar     vs java_stock/US_MU1316_lsd.jar, EU_MU1329_lsd.jar
-#   build/carplay_hook_cn.jar  vs java_stock/CN_MU1003_lsd.jar, CN_MU1301_lsd.jar, CN_MU1404_lsd.jar
-# (tests/JavaStockLinkageAudit.java: patch->stock and stock->patch member links).
-# Keep this matrix in step with java_jar() in the installer (E2P region US/ER/JP -> US jar,
-# CN -> CN jar).  JP MU1017 has no java_stock jar: its replaced stock classes are
-# byte-identical to US.
+# The Java patch must link cleanly against the stock classes of every train that the
+# installer accepts: tests/JavaStockLinkageAudit.java checks the member links from the
+# patch to the stock classes and back.  The trains and their patch jar come from the
+# installer itself, the stock classes from java_stock/trains.txt.  A train without stock
+# classes prints SKIP; a train that is missing from trains.txt fails.
 set -euo pipefail
 PROJECT_DIR=$(cd "$(dirname "$0")/.." && pwd)
-. "$PROJECT_DIR/scripts/java_env.sh"; TOOLS_DIR=$JXE2JAR; java_need_jxe2jar audit_java_variants
+. "$PROJECT_DIR/scripts/java_env.sh"; java_need_jcl audit_java_variants
 JDK="$JAVA8_HOME"
 ASM="$ASM_CP"
+STOCK="$PROJECT_DIR/java_stock"
+IFS=: read -r -a OSGI <<< "$OSGI_CP"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+sed -n '/^java_jar()/,/^}/p;/^train_verified()/,/^}/p;/^train_field()/,/^}/p' \
+    "$PROJECT_DIR/install_MoreIncredibleBash/mod/custom.sh" > "$T/installer.sh"
+. "$T/installer.sh"
+TRAINS=$(sed -n '/^train_verified()/,/^}/p' "$T/installer.sh" | grep -oE 'MHI2Q_[A-Z0-9_]+')
+[ -n "$TRAINS" ] || { echo "FAIL no train found in train_verified()"; exit 1; }
 "$JDK/bin/javac" -extdirs "" -cp "$ASM" -d "$T" "$PROJECT_DIR/tests/JavaStockLinkageAudit.java" \
     "$PROJECT_DIR/tests/JavaStockCompatibilityAudit.java"
-audit() {   # audit <jar> <stock>
-    "$JDK/bin/java" -Xmx2g -cp "$T:$ASM" JavaStockLinkageAudit "$PROJECT_DIR/build/$1" "$PROJECT_DIR/java_stock/$2" \
-        "$TOOLS_DIR/libs/jcl/MHI2Q_US_AUG22_P5087_MU1316/jcl.jar" \
-        "$TOOLS_DIR/libs/org.osgi.framework-1.10.0.jar" "$TOOLS_DIR/libs/org.osgi.util.tracker-1.5.4.jar" \
-        > "$T/out" 2>&1 || { echo "FAIL $1 vs $2"; grep -E '^(MISSING|ACCESS)' "$T/out" | head -20; exit 1; }
-}
-audit carplay_hook.jar US_MU1316_lsd.jar
-audit carplay_hook.jar EU_MU1329_lsd.jar
-audit carplay_hook_cn.jar CN_MU1003_lsd.jar
-audit carplay_hook_cn.jar CN_MU1301_lsd.jar
-audit carplay_hook_cn.jar CN_MU1404_lsd.jar
-"$JDK/bin/java" -cp "$T:$ASM" JavaStockCompatibilityAudit \
-    "$PROJECT_DIR/java_stock/CN_MU1003_lsd.jar" "$PROJECT_DIR/java_stock/CN_MU1301_lsd.jar" \
-    "$PROJECT_DIR/build/carplay_hook_cn.jar"
-"$JDK/bin/java" -cp "$T:$ASM" JavaStockCompatibilityAudit \
-    "$PROJECT_DIR/java_stock/CN_MU1003_lsd.jar" "$PROJECT_DIR/java_stock/CN_MU1404_lsd.jar" \
-    "$PROJECT_DIR/build/carplay_hook_cn.jar"
-echo "Java variants link cleanly: US+EU jar vs MU1316/MU1329, CN jar vs MU1003/MU1301/MU1404 PASS"
+checked=0
+for TRAIN in $TRAINS; do
+    train_verified || { echo "FAIL $TRAIN: read from train_verified(), which refuses it"; exit 1; }
+    patch=$(java_jar)
+    [ -n "$patch" ] || { echo "FAIL $TRAIN: the installer has no Java patch for it"; exit 1; }
+    stock=$(awk -v train="$TRAIN" '$1 == train { print $2 }' "$STOCK/trains.txt")
+    case "$stock" in
+        "") echo "FAIL $TRAIN: not listed in java_stock/trains.txt"; exit 1 ;;
+        -)  echo "SKIP $TRAIN (no stock classes in java_stock/)"; continue ;;
+    esac
+    "$JDK/bin/java" -Xmx2g -cp "$T:$ASM" JavaStockLinkageAudit \
+        "$PROJECT_DIR/build/$patch" "$STOCK/$stock" "$JCL_JAR" "${OSGI[@]}" > "$T/out" 2>&1 || {
+        echo "FAIL $TRAIN: $patch vs $stock"
+        grep -E '^(MISSING|ACCESS|STATIC)' "$T/out" | head -20 || tail -5 "$T/out"
+        exit 1
+    }
+    # The CN jar is built against MU1003 and replaces whole classes, so these must be the
+    # same on the other CN trains.
+    if [ "$patch" = carplay_hook_cn.jar ] && [ "$stock" != CN_MU1003_lsd.jar ]; then
+        "$JDK/bin/java" -cp "$T:$ASM" JavaStockCompatibilityAudit \
+            "$STOCK/CN_MU1003_lsd.jar" "$STOCK/$stock" "$PROJECT_DIR/build/$patch"
+    fi
+    echo "$TRAIN: $patch links cleanly against $stock"
+    checked=$((checked + 1))
+done
+echo "Java variants: $checked of $(echo $TRAINS | wc -w | tr -d ' ') accepted trains checked PASS"
