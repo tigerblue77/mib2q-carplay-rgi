@@ -2,7 +2,9 @@
 """Cut the power at every file operation of an install, an upgrade and an uninstall.
 
 The real card scripts run on a synthetic unit (tests/power_cut). One recorded run saves the unit
-before each file operation and in the middle of each copy or write. For every distinct state:
+before each file operation and in the middle of each copy or write. Each state is tried twice: as it
+is, and with every file emptied whose data no sync had followed yet, as if only the names had
+reached the disk (harsher than the power-safe fs-qnx6). For every distinct state:
   - each system file is present and complete, never a partial copy, and each *.carplay-stock
     backup is the stock file;
   - running the install again succeeds and gives exactly the unit an undisturbed install gives,
@@ -63,6 +65,7 @@ class Runner:
             unit.put(u.bin / 'sync', b'#!/bin/sh\nexit 0\n', 0o755)
         else:
             folder.mkdir()
+            record.saved(str(u.base))
         try:
             done = subprocess.run([u.shell, str(u.base / 'card' / card / 'custom.sh'), action], env=u.env,
                                   stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
@@ -132,10 +135,10 @@ def live(state):
 def check_switch(name, cuts, end):
     """Between the first and the last change to a live file there are only renames and removals."""
     before, after = live(cuts[0][1]), live(end)
-    first = next(i for i, (_, state) in enumerate(cuts) if live(state) != before) - 1
-    last = max(i for i, (_, state) in enumerate(cuts) if live(state) != after)
+    first = next(i for i, (_, state, _) in enumerate(cuts) if live(state) != before) - 1
+    last = max(i for i, (_, state, _) in enumerate(cuts) if live(state) != after)
     # rc_local_manage.sh edits these two, each with its own rename, as the first step
-    slow = [what for what, _ in cuts[first:last + 1]
+    slow = [what for what, _, _ in cuts[first:last + 1]
             if not re.match(r'(mv|rm|sync)\b', what) and not re.search(r'rc\.local|boot\.sh', what)]
     if slow:
         raise Failure('%s: not only renames during the switch\n    %s' % (name, '\n    '.join(slow[:12])))
@@ -158,6 +161,24 @@ def check_abort(runner, start, name):
     else:
         raise Failure('%s: the refused file did not stop the install' % name)
     compare(runner.unit.read(), state, '%s that cannot finish preparing' % name)
+
+
+def check_bad_card(runner, start):
+    """One flipped byte in one card file: refused before anything is written."""
+    path = runner.unit.base / 'card/new/carplay/root/mnt' / unit.HOOKS / 'libcarplay_hook.so'
+    good = path.read_bytes()
+    path.write_bytes(good[:-1] + bytes([good[-1] ^ 1]))
+    runner.unit.write(start)
+    try:
+        runner.run('new')
+    except Failure as error:
+        if 'copy mod/ again' not in str(error):
+            raise
+    else:
+        raise Failure('a damaged card was installed')
+    finally:
+        path.write_bytes(good)
+    compare(runner.unit.read(), start, 'a damaged card')
 
 
 def main():
@@ -199,6 +220,7 @@ def drive(workers, args):
 
     check_abort(first, stock, 'install')
     check_abort(first, older, 'upgrade')
+    check_bad_card(first, stock)
 
     # Complete contents a live file may have: before and after each run, the payload template of
     # carplay.env, and the wired smartphone_integrator that is live until the wireless one is.
@@ -231,7 +253,9 @@ def drive(workers, args):
         cuts = first.run(*run, cuts=True, amp_512=amp_512)
         if run == ('new', 'install'):
             check_switch(name, cuts, first.unit.read())
-        for what, state in cuts:
+        lost = [(what + ' (unsynced data lost)', {p: (v[0], b'') if p in unsaved else v for p, v in state.items()})
+                for what, state, unsaved in cuts if unsaved]
+        for what, state in [(what, state) for what, state, _ in cuts] + lost:
             key = hash(frozenset((re.sub(r'\.\d+(?=/|$)', '.PID', p), v) for p, v in state.items()))
             if key not in seen and re.search(only, what):
                 seen.add(key)

@@ -184,6 +184,8 @@ make_unit() {
     fi
 
     cp -R "$MOD" "$T/mod"
+    rm -f "$T/mod/carplay/manifest.sha256"   # this test replaces files on the card
+    cp "$ROOT/deploy/binpatch/stage_check.py" "$T/mod/carplay/"
     cp -R "$UMOD" "$T/umod"
     sed -e "/carlife_active/!s#/tmp/#@UNIT@/tmp/#g" \
         -e "s#/ramdisk/#@UNIT@/ramdisk/#g" \

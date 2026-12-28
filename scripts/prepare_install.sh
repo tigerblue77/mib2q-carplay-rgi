@@ -122,7 +122,7 @@ cp "$PROJECT_DIR/deploy/lang/upmix_lang.py" "$MOD/carplay/carplay_lang.py"   # C
 cp "$PROJECT_DIR/deploy/binpatch/binpatch.py" "$MOD/carplay/"   # the unit's own SI re-arm (patch_si)
 
 # Executable Wi-Fi runtime stays OUTSIDE root/manifest: universal PIC blobs patched on-device.
-cp "$PROJECT_DIR/deploy/binpatch/wifi_runtime.py" "$MOD/carplay/"
+cp "$PROJECT_DIR/deploy/binpatch/wifi_runtime.py" "$PROJECT_DIR/deploy/binpatch/stage_check.py" "$MOD/carplay/"
 mkdir -p "$MOD/carplay/wifi/runtime"
 for wf in wifi_code.bin wifi_state.bin payload_manifest.json; do
   cp "$PROJECT_DIR/deploy/wifi/runtime/$wf" "$MOD/carplay/wifi/runtime/$wf"
@@ -252,6 +252,16 @@ commit=$GIT_REV$GIT_DIRTY
 audio=yes
 wireless=yes
 EOF
+
+# Every file of the finished install card, for the check custom.sh makes before it starts.
+python3 - "$MOD" <<'PYSUMS'
+import hashlib, sys
+from pathlib import Path
+mod = Path(sys.argv[1])
+lines = ['%s  %s\n' % (hashlib.sha256(p.read_bytes()).hexdigest(), p.relative_to(mod).as_posix())
+         for p in sorted(mod.rglob('*')) if p.is_file()]
+(mod / 'carplay/manifest.sha256').write_text(''.join(lines))
+PYSUMS
 
 # Flat M.I.B. archives: mod/ sits directly at each ZIP root so extracting onto
 # the SD card root works without stripping an extra wrapper folder.

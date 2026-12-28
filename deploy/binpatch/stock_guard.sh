@@ -134,7 +134,7 @@ repair_legacy_si_stock() {
     _rtmp=$SI_BIN.carplay-stock.repair.$$
     rm -f "$_rtmp"
     if "$mp" -X heapsize=32M "$RES/stock_guard.py" --repair-legacy-si-stock "$SI_BIN" "$_rtmp" &&
-       chmod 755 "$_rtmp" && mv -f "$_rtmp" "$SI_BIN.carplay-stock"; then
+       chmod 755 "$_rtmp" && sync && mv -f "$_rtmp" "$SI_BIN.carplay-stock"; then
         echo "  repaired legacy 4-byte stock backup $SI_BIN.carplay-stock to pure stock"
         return 0
     fi
@@ -166,7 +166,8 @@ check_stock() {
 
 record_train() {
     [ -e "$STOCK_TRAIN" ] && return 0
-    printf '%s\n' "$TRAIN" > "$STOCK_TRAIN.tmp.$$" &&
+    # An empty mark after a power cut would refuse every later install and uninstall.
+    printf '%s\n' "$TRAIN" > "$STOCK_TRAIN.tmp.$$" && sync &&
         mv -f "$STOCK_TRAIN.tmp.$$" "$STOCK_TRAIN" && return 0
     rm -f "$STOCK_TRAIN.tmp.$$"
     echo "FAILED: could not record firmware train for stock backups"

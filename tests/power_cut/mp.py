@@ -1,7 +1,7 @@
 """Stand-in for M.I.B.'s MicroPython in the power-cut test: mp.py <unit base> [-X ...] <script> <args>.
 
 The patchers that need Audi binaries are simulated on the synthetic files of unit.py, with the
-exit codes and the write pattern of the real ones. stock_guard.py and wifi_runtime.py run for real;
+exit codes and the write pattern of the real ones. stock_guard.py, stage_check.py and wifi_runtime.py run for real;
 only the ELF work of the latter is replaced. While a run is being recorded every file
 operation first reports a cut point, and every write reports one with half of the data.
 """
@@ -127,6 +127,8 @@ def main():
             data = raw + b'PATCH MWLX.'
             return data, {'sha256': module.sha256_bytes(data), 'code_load_va': '0', 'state_load_va': '0'}
         module.build_patched_driver = build
+        return module.main([name] + args)
+    if name == 'stage_check.py':
         return module.main([name] + args)
     if name == 'stock_guard.py':
         entry = {'--preflight-si': 'preflight_si', '--make-si-stock': 'make_si_stock',

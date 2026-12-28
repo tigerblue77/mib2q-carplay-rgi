@@ -4,6 +4,7 @@ No firmware file is needed: every stock binary is a few bytes that the simulated
 mp.py recognize. The shell scripts and their text patches, stock_guard.py and the file handling
 of wifi_runtime.py are the real ones.
 """
+import hashlib
 import os
 import re
 import shutil
@@ -170,6 +171,10 @@ class Unit:
         put(wireless / 'hooks/rc_local_manage.sh', (res / 'rc_local_manage.sh').read_bytes(), 0o755)
         put(wireless / 'mfi/certificate.p7b', b'certificate')
         put(wireless / 'mfi/identity.pk8', b'key')
+
+        sums = ''.join('%s  %s\n' % (hashlib.sha256(p.read_bytes()).hexdigest(), p.relative_to(card).as_posix())
+                       for p in sorted(card.rglob('*')) if p.is_file())
+        put(res / 'manifest.sha256', sums.encode())
 
         removal = self.base / 'card/uninstall'
         put(removal / 'custom.sh', self.shell_text(ROOT / 'uninstall_MoreIncredibleBash/mod/custom.sh'))
