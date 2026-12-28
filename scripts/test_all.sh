@@ -12,7 +12,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-ALL_GROUPS=(checks amp hook renderers java wireless installer)
+ALL_GROUPS=(checks amp hook sanitizers renderers java wireless installer)
 FAST=0
 SELECTED_GROUPS=()
 
@@ -143,6 +143,9 @@ for group in "${SELECTED_GROUPS[@]}"; do
             run_step "apac_decoder check" make -C apac_decoder check
             run_step "test_hook_audio" bash scripts/test_hook_audio.sh
             run_step "test_decoder_optimize_site" bash scripts/test_decoder_optimize_site.sh
+            ;;
+        sanitizers)
+            run_step "run_tests.sh (ASan + UBSan)" env SANITIZE=address,undefined sh scripts/run_tests.sh
             ;;
         renderers)
             if [ "$FAST" -eq 1 ]; then

@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [checks, amp, hook, renderers, java, wireless, installer]
+        group: [checks, amp, hook, sanitizers, renderers, java, wireless, installer]
     env:
       LC_ALL: C.UTF-8
     steps:

@@ -1,0 +1,63 @@
+name: Nightly
+
+# Schedules only run from the default branch; the tests are those of develop.
+on:
+  schedule:
+    - cron: "37 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: true
+
+jobs:
+  long:
+    name: ${{ matrix.group }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [sanitizers, renderers]
+    env:
+      LC_ALL: C.UTF-8
+      FUZZ_SECONDS: "300"
+      CARPLAY_FUZZ_ITERATIONS: "100000"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'develop' || github.ref }}
+          persist-credentials: false
+
+      # Same toolchain as tests.yml, which explains the choices.
+      - name: Install toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang-19 libclang-rt-19-dev lld-19 gcc-multilib \
+            libopus-dev libssl-dev zlib1g-dev ksh mksh
+          mkdir -p "$RUNNER_TEMP/bin"
+          for tool in cc clang; do ln -s "$(command -v clang-19)" "$RUNNER_TEMP/bin/$tool"; done
+          for tool in c++ clang++; do ln -s "$(command -v clang++-19)" "$RUNNER_TEMP/bin/$tool"; done
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          echo "JAVA8_HOME=$JAVA_HOME_8_X64" >> "$GITHUB_ENV"
+
+      - name: Build the Java patch
+        if: matrix.group == 'renderers'
+        run: bash scripts/build_java.sh
+
+      - name: Long tests
+        run: bash scripts/test_all.sh "${{ matrix.group }}"
+
+      # The inputs that crash a target, to replay the failure.
+      - name: Keep the fuzzer output
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: fuzz-${{ matrix.group }}
+          path: |
+            build/**/*-artifacts/
+            build/route-context-fuzz/
+          if-no-files-found: ignore

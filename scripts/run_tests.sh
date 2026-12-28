@@ -10,6 +10,25 @@ cd "$ROOT"
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 
+# SANITIZE=address,undefined builds every C test with these sanitizers, stops at the first
+# finding, and leaves out the installer tests, which run no C code of their own.
+if [ -n "${SANITIZE:-}" ]; then
+    export UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1"
+    mkdir "$OUT/bin"
+    for tool in cc c++; do
+        real=$(command -v "$tool")
+        # Shared libraries are loaded by programs without the sanitizer runtime.
+        cat > "$OUT/bin/$tool" <<EOF
+#!/bin/sh
+case " \$* " in *" -shared "*) exec "$real" "\$@" ;; esac
+exec "$real" "\$@" "-fsanitize=$SANITIZE"
+EOF
+        chmod +x "$OUT/bin/$tool"
+    done
+    PATH="$OUT/bin:$PATH"
+    export PATH
+fi
+
 printf '%-32s ' spatial_downmix_test
 cc -std=c99 -O2 -Wall -Wextra -Werror -Ihook \
     tests/spatial_downmix_test.c hook/audio/spatial_downmix.c -lm -o "$OUT/downmix"
@@ -543,6 +562,11 @@ c++ -std=c++11 -O2 -w -fno-exceptions -fno-rtti \
 printf '%-32s ' upmix_lang_test
 out=$(python3 -I tests/upmix_lang_test.py) || { echo "$out"; exit 1; }
 printf '%s\n' "$out" | tail -1
+
+if [ -n "${SANITIZE:-}" ]; then
+    echo "sanitizers ($SANITIZE): no finding"
+    exit 0
+fi
 
 printf '%-32s ' install_dio_test
 sh scripts/test_install_dio.sh
