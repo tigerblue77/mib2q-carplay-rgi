@@ -1,5 +1,7 @@
 # MU1316 HMI lab
 
+To test an installer on the firmware of a European unit, follow [EUROPEAN_FIRMWARE.md](EUROPEAN_FIRMWARE.md).
+
 This directory owns the head-unit emulator. The sibling [vphone](../vphone/) directory owns the iOS guest. Both MU1316 boot profiles run on the same patched QEMU 9.1.0 executable. The original graphics, keypad and host USB sources were imported from the October 22 BSP (archive SHA-256 `662834d113a4089d9394c616c4817b2bb81278c3ce84578ef6adbb18f50cac97`). The base is the October 22 ARM `virt` machine with direct IFS loading, a virtual keypad and 1024×480 paravirtual graphics. The device sources, renderer and QEMU changes are in [engine/](engine/).
 
 ## Build and run
@@ -45,7 +47,7 @@ test ! -e "$HOME/.local/share/mhi2-carplay/mu1316" && zstd -dc mu1316-virt-kit.t
 
 ## Firmware profiles
 
-`--profile` selects the head-unit firmware for `pin`, `prepare`, `fast`, `menu` and `ui-e2e`. Each profile has its own kit directory under `~/.local/share/mhi2-carplay/`.
+`--profile` selects the head-unit firmware for `pin`, `prepare`, `disk-prepare`, `fast`, `menu`, `ui-e2e`, `install-e2e`, `power-cuts` and `rescue-e2e`. Each profile has its own kit directory under `~/.local/share/mhi2-carplay/`.
 
 | Profile | Train | Pins |
 | --- | --- | --- |
@@ -132,6 +134,10 @@ Limits:
 It runs the [rescue card](../../../rescue_MoreIncredibleBash/README.md)'s own `stuff.sh` on a finished install whose JAR was damaged, then on installs killed at random moments (`--kills`, 3). The script must remove the CarPlay JARs, put the USB Lua back from its backup and change nothing else on app and system. The Audi menu must then appear, and a new install must succeed.
 
 What the lab cannot test is how the card gets to run: the red SWDL menu, `Swdlautorun.txt` and M.I.B.'s launcher live on the RCC, which is absent. `/net/mmx` is a link to `/` here and `on -f mmx` runs its command in place, so the guest run does not show which way reached the MMX. The host tests check each way alone. M.I.B.'s own tools at the end of `stuff.sh` are skipped.
+
+## Private runner
+
+[private-runner](private-runner/README.md) describes how to run these checks every night on a machine that holds the firmware, and to publish only a filtered result.
 
 ## USB and vphone
 

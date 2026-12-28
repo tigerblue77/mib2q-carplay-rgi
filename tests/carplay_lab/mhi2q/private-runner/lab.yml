@@ -1,0 +1,114 @@
+# Copy to .github/workflows/lab.yml of a PRIVATE repository. See README.md next to this file.
+name: Head-unit lab
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Full hash of a commit already on the public branch (empty: its latest)"
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lab
+
+env:
+  PUBLIC_REPO: luka-dev/mib2q-carplay-rgi
+  PUBLIC_BRANCH: develop
+
+jobs:
+  lab:
+    runs-on: [self-hosted, mhi2q-lab]
+    timeout-minutes: 720
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
+    steps:
+      - name: Get the public source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: ${{ env.PUBLIC_REPO }}
+          ref: ${{ env.PUBLIC_BRANCH }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Accept only merged commits
+        id: source
+        env:
+          WANTED: ${{ inputs.commit }}
+        run: |
+          commit=${WANTED:-$(git rev-parse HEAD)}
+          [[ $commit =~ ^[0-9a-f]{40}$ ]] || { echo "not a full commit hash" >&2; exit 1; }
+          git merge-base --is-ancestor "$commit" "origin/$PUBLIC_BRANCH"
+          git checkout --detach "$commit"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - name: Build the engine and the release
+        run: |
+          tests/carplay_lab/mhi2q/lab.sh build
+          scripts/prepare_install.sh
+      - name: Run the lab
+        env:
+          MIB_CARD: ${{ vars.MIB_CARD }}
+          PROFILES: ${{ vars.LAB_PROFILES }}
+        run: |
+          failed=0
+          for profile in $PROFILES; do
+            for mode in install-e2e power-cuts rescue-e2e; do
+              tests/carplay_lab/mhi2q/lab.sh "$mode" --profile "$profile" --mib "$MIB_CARD" \
+                --installer build/install_*.zip --uninstaller build/uninstall_*.zip \
+                --out "build/lab-results/$profile" || failed=1
+            done
+          done
+          exit "$failed"
+      - name: Collect the result files only
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/results" && rm -f "$RUNNER_TEMP"/results/*.json
+          n=0
+          for f in build/lab-results/*/*/result.json; do
+            [ -f "$f" ] || continue
+            n=$((n + 1)); cp "$f" "$RUNNER_TEMP/results/$n.json"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: results
+          path: ${{ runner.temp }}/results/*.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  publish:
+    # A GitHub machine without firmware. It filters with this repository's own reviewed copy of
+    # the public code (the `source` submodule), not with the commit under test.
+    needs: lab
+    if: always() && needs.lab.outputs.commit != ''
+    runs-on: ubuntu-24.04
+    environment: public-results
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          name: results
+          path: results
+      - name: Filter and publish
+        env:
+          COMMIT: ${{ needs.lab.outputs.commit }}
+          PROFILES: ${{ vars.LAB_PROFILES }}
+          GH_TOKEN: ${{ secrets.PUBLIC_STATUS_TOKEN }}
+        run: |
+          set -- $PROFILES
+          state=error text="The lab did not finish"
+          if source/tests/carplay_lab/mhi2q/lab.sh publish --commit "$COMMIT" --expect $(($# * 3)) \
+              --out public.json results/*.json; then
+            state=$(jq -r .state public.json) text=$(jq -r .description public.json)
+          fi
+          gh api "repos/$PUBLIC_REPO/statuses/$COMMIT" -f state="$state" -f description="$text" \
+            -f context=head-unit-lab
+          if [ -f public.json ]; then
+            { echo '```json'; cat public.json; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
