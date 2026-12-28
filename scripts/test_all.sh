@@ -154,6 +154,7 @@ for group in "${SELECTED_GROUPS[@]}"; do
             run_step "test_lane_guidance_e2e" bash scripts/test_lane_guidance_e2e.sh
             run_step "test_route_info" bash scripts/test_route_info.sh
             run_step "test_aa_startup" sh scripts/test_aa_startup.sh
+            run_step "test_aa_wireless" sh scripts/test_aa_wireless.sh
             run_step "test_aa_hook" sh scripts/test_aa_hook.sh
             run_step "test_rgd_timeout" bash scripts/test_rgd_timeout.sh
             run_step "test_route_context_fuzz" bash scripts/test_route_context_fuzz.sh

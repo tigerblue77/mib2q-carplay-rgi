@@ -24,6 +24,7 @@ mv "$MON.tmp" "$MON"
 EOF
     : > "$T/s/hooks/carplay_processes.sh"
     cp "$T/empty.so" "$T/s/hooks/libaa_cluster_hook.so"
+    cp "$T/empty.so" "$T/s/hooks/libaa_wireless.so"
     : > "$T/s/markers/android_auto.on"
     chmod +x "$T/s/apps/gal" "$T/s/hooks/carplay_monitor.sh"
 }
@@ -40,6 +41,7 @@ has() { grep -q "^$1\$" "$T/out"; }
 gal_ok() { has "args=-x a b" && has "pwd=$T/s/apps" && has "ldpath=/gal/libs" || fail "$1: gal not started as stock does"; }
 hooked() { gal_ok "$1"; has "preload=$T/s/hooks/libaa_cluster_hook.so" && has "hook=1" || fail "$1: hook not preloaded"; }
 unhooked() { gal_ok "$1"; has "preload=" && has "hook=" || fail "$1: hook preloaded"; }
+wireless() { gal_ok "$1"; has "preload=$2" && has "hook=$3" || fail "$1: wrong libraries"; }
 wait_mon() { i=0; while [ ! -s "$T/mon" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; }
 
 shells=
@@ -74,6 +76,15 @@ for sh in /bin/ksh /bin/mksh /usr/bin/mksh /bin/dash /bin/bash; do
     setup; WLOG_PATH=$T/none/wlog run 2>/dev/null; hooked "log not writable"
     setup; PENDING_PATH=$T/none/pending run; unhooked "pending file not writable"
     setup; rm -r "$T/s/hooks"; run; unhooked "nothing installed"
+
+    # Over Wi-Fi: one more library. The cable cases above never load it.
+    export AA_WIRELESS_MODE=1
+    setup; run; wireless "wireless" "$T/s/hooks/libaa_wireless.so:$T/s/hooks/libaa_cluster_hook.so" 1
+    : > "$T/s/markers/aa_cluster.off"; run; wireless "wireless, no cluster" "$T/s/hooks/libaa_wireless.so" ""
+    LOADS= run; run; unhooked "wireless, after a failed load"
+    setup; rm "$T/s/hooks/libaa_wireless.so"; run; hooked "wireless library missing"
+    setup; rm "$T/s/markers/android_auto.on"; run; unhooked "wireless without android_auto.on"
+    unset AA_WIRELESS_MODE
 
     setup; rm "$T/s/apps/gal"
     rc=0; run 2>/dev/null || rc=$?
