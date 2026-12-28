@@ -74,6 +74,8 @@ public final class CarPlayBtProfileGuard {
     public static final String DEFAULT_READY_PATH = "/tmp/carplay_wireless_ready";
     public static final String DEFAULT_BT_WAKE_PATH = "/tmp/carplay_bt_wake";
     public static final String DEFAULT_BT_PROBE_PATH = "/tmp/carplay_bt_probe";
+    /* Same file format, for a phone the daemon should invite to wireless Android Auto. */
+    public static final String DEFAULT_AA_BT_PROBE_PATH = "/tmp/aa_bt_probe";
 
     public static final long DISCONNECT_THROTTLE_MS = 3000L;
     public static final long BT_WAKE_THROTTLE_MS = 15000L;
@@ -198,6 +200,7 @@ public final class CarPlayBtProfileGuard {
     private static String readyPath = DEFAULT_READY_PATH;
     private static String btWakePath = DEFAULT_BT_WAKE_PATH;
     private static String btProbePath = DEFAULT_BT_PROBE_PATH;
+    private static String aaBtProbePath = DEFAULT_AA_BT_PROBE_PATH;
     private static long lastBtWakeMs = 0L;
     private static final BeaconState beacon = new BeaconState();
 
@@ -212,9 +215,14 @@ public final class CarPlayBtProfileGuard {
     private static boolean policyWirelessEnabled = true;
     private static boolean settingsHasWireless = false;
     private static boolean settingsWirelessEnabled = true;
+    private static boolean settingsWirelessAaEnabled = false;
 
     private static final Set knownMacs = new HashSet();
     private static final Set deniedMacs = new HashSet();
+    /* Android Auto phones ("aa:" keys). Never in knownMacs, so their Bluetooth profiles stay up:
+     * Android Auto keeps calls on hands-free. */
+    private static final Set knownAaMacs = new HashSet();
+    private static final Set deniedAaMacs = new HashSet();
     private static final Set fallbackMacs = new HashSet();
     private static final Map addressToMac = new HashMap();
     private static String lastUsedMac = null;
@@ -263,6 +271,8 @@ public final class CarPlayBtProfileGuard {
     private static final Set pendingNewPairMacs = new HashSet();
     private static final Map forgottenBtMacs = new HashMap();
     private static final Map lastNewProbeMs = new HashMap();
+    private static final Set activeAaBtMacs = new HashSet();
+    private static final Map lastAaProbeMs = new HashMap();
     private static final Map disconnectedDevices = new HashMap();
     private static Timer graceTimer;
     private static TimerTask pendingRecheckTask;
@@ -328,6 +338,7 @@ public final class CarPlayBtProfileGuard {
             readyPath = ready != null ? ready : DEFAULT_READY_PATH;
             btWakePath = (rfcomm != null) ? (rfcomm + ".wake") : DEFAULT_BT_WAKE_PATH;
             btProbePath = (rfcomm != null) ? (rfcomm + ".probe") : DEFAULT_BT_PROBE_PATH;
+            aaBtProbePath = (rfcomm != null) ? (rfcomm + ".aa_probe") : DEFAULT_AA_BT_PROBE_PATH;
             lastBtWakeMs = 0L;
             beacon.reset();
             policyMtime = Long.MIN_VALUE;
@@ -350,8 +361,11 @@ public final class CarPlayBtProfileGuard {
             policyWirelessEnabled = true;
             settingsHasWireless = false;
             settingsWirelessEnabled = true;
+            settingsWirelessAaEnabled = false;
             knownMacs.clear();
             deniedMacs.clear();
+            knownAaMacs.clear();
+            deniedAaMacs.clear();
             fallbackMacs.clear();
             addressToMac.clear();
             lastUsedMac = null;
@@ -364,6 +378,8 @@ public final class CarPlayBtProfileGuard {
             pendingNewPairMacs.clear();
             forgottenBtMacs.clear();
             lastNewProbeMs.clear();
+            activeAaBtMacs.clear();
+            lastAaProbeMs.clear();
             disconnectedDevices.clear();
             activeDsi = null;
             cachedDevices = null;
@@ -821,6 +837,8 @@ public final class CarPlayBtProfileGuard {
         pendingNewPairMacs.clear();
         forgottenBtMacs.clear();
         lastNewProbeMs.clear();
+        activeAaBtMacs.clear();
+        lastAaProbeMs.clear();
         nextRecheckAtMs = 0L;
         nextRestoreAtMs = 0L;
         if (pendingRecheckTask != null) {
@@ -841,9 +859,18 @@ public final class CarPlayBtProfileGuard {
     /** Convert SI/btstack SDK-order key ("bt:06:05:04:03:02:01") to canonical
      *  uppercase BT MAC ("01:02:03:04:05:06"), matching DSIBluetooth. */
     public static String normalizeSdkPeerKey(String sdkKey) {
+        return normalizePeerKey("bt:", sdkKey);
+    }
+
+    /** Same for the key of an Android Auto phone ("aa:06:05:04:03:02:01"). */
+    public static String normalizeAaPeerKey(String sdkKey) {
+        return normalizePeerKey("aa:", sdkKey);
+    }
+
+    private static String normalizePeerKey(String prefix, String sdkKey) {
         if (sdkKey == null) return null;
         String s = sdkKey.trim();
-        if (!s.startsWith("bt:") || s.length() != 20) return null;
+        if (!s.startsWith(prefix) || s.length() != 20) return null;
         String hex = s.substring(3);
         if (!isValidMacSyntax(hex)) return null;
         StringBuffer rev = new StringBuffer(17);
@@ -874,6 +901,7 @@ public final class CarPlayBtProfileGuard {
     public static void suppressNewProbeForMac(String btKeyOrMac) {
         if (btKeyOrMac == null) return;
         String norm = normalizeSdkPeerKey(btKeyOrMac);
+        if (norm == null) norm = normalizeAaPeerKey(btKeyOrMac);
         if (norm == null) norm = normalizeCanonicalMac(btKeyOrMac);
         if (norm == null) return;
         synchronized (LOCK) {
@@ -883,6 +911,9 @@ public final class CarPlayBtProfileGuard {
             activeUnknownBtMacs.remove(norm);
             pendingNewPairMacs.remove(norm);
             lastNewProbeMs.remove(norm);
+            knownAaMacs.remove(norm);
+            activeAaBtMacs.remove(norm);
+            lastAaProbeMs.remove(norm);
             if (norm.equals(lastUsedMac)) {
                 lastUsedMac = null;
             }
@@ -912,6 +943,10 @@ public final class CarPlayBtProfileGuard {
                         String sdkKey = "bt:" + reversed;
                         if (lower.equals(TransportDevicePolicy.siWirelessUniqueId(sdkKey))) {
                             return sdkKey;
+                        }
+                        String aaKey = "aa:" + reversed;
+                        if (lower.equals(TransportDevicePolicy.siWirelessUniqueId(aaKey))) {
+                            return aaKey;
                         }
                     }
                     String fwdKey = "bt:" + norm;
@@ -977,6 +1012,8 @@ public final class CarPlayBtProfileGuard {
             policyWirelessEnabled = true;
             knownMacs.clear();
             deniedMacs.clear();
+            knownAaMacs.clear();
+            deniedAaMacs.clear();
             lastUsedMac = null;
             if (pm != -1L) {
                 String text = readSmallFile(policyPath);
@@ -987,12 +1024,14 @@ public final class CarPlayBtProfileGuard {
         if (settingsPath == null) {
             settingsHasWireless = true;
             settingsWirelessEnabled = CarPlaySettingsUi.isWirelessCarPlayEnabled();
+            settingsWirelessAaEnabled = CarPlaySettingsUi.isWirelessAaEnabled();
         } else {
             long sm = fileStamp(settingsPath);
             if (sm != settingsMtime) {
                 settingsMtime = sm;
                 settingsHasWireless = false;
                 settingsWirelessEnabled = true;
+                settingsWirelessAaEnabled = false;
                 if (sm != -1L) {
                     String text = readSmallFile(settingsPath);
                     if (text != null) parseSettingsLocked(text);
@@ -1069,6 +1108,9 @@ public final class CarPlayBtProfileGuard {
                     lastUsedMac = mac;
                     knownMacs.add(mac);
                     registerAddressMappingLocked(rawKey, mac);
+                } else {
+                    mac = normalizeAaPeerKey(rawKey);
+                    if (mac != null) knownAaMacs.add(mac);
                 }
             } else if (line.startsWith("known=")) {
                 String rawKey = line.substring(6);
@@ -1076,10 +1118,15 @@ public final class CarPlayBtProfileGuard {
                 if (mac != null) {
                     knownMacs.add(mac);
                     registerAddressMappingLocked(rawKey, mac);
+                } else {
+                    mac = normalizeAaPeerKey(rawKey);
+                    if (mac != null) knownAaMacs.add(mac);
                 }
             } else if (line.startsWith("denied=")) {
                 String mac = normalizeSdkPeerKey(line.substring(7));
                 if (mac != null) deniedMacs.add(mac);
+                mac = normalizeAaPeerKey(line.substring(7));
+                if (mac != null) deniedAaMacs.add(mac);
             }
         }
     }
@@ -1094,6 +1141,8 @@ public final class CarPlayBtProfileGuard {
             if (line.startsWith("wireless_carplay=")) {
                 settingsHasWireless = true;
                 settingsWirelessEnabled = !"0".equals(line.substring(17).trim());
+            } else if (line.startsWith("wireless_aa=")) {
+                settingsWirelessAaEnabled = "1".equals(line.substring(12).trim());
             }
         }
     }
@@ -1504,6 +1553,8 @@ public final class CarPlayBtProfileGuard {
         List disconnectOps = null;
         String probePathSnapshot = null;
         String probeMac = null;
+        String aaProbePathSnapshot = null;
+        String aaProbeMac = null;
         String wakePathSnapshot = null;
         String wakeMac = null;
         boolean hasDevices = false;
@@ -1540,6 +1591,7 @@ public final class CarPlayBtProfileGuard {
                 Set seenTrusted = (dsiDevices != null) ? new HashSet() : null;
                 Set seenActiveKnown = new HashSet();
                 Set seenActiveUnknown = new HashSet();
+                Set seenActiveAa = new HashSet();
                 Set seenForgotten = new HashSet();
                 boolean hasDeferredUnknown = false;
                 long deferredWakeDelayMs = 0L;
@@ -1565,7 +1617,7 @@ public final class CarPlayBtProfileGuard {
                                 fe.seenActive = true;
                                 seenForgotten.add(norm);
                             }
-                            if (newlyPaired && !deniedMacs.contains(norm)
+                            if (newlyPaired && !deniedMacs.contains(norm) && !knownAaMacs.contains(norm)
                                     && !forgottenBtMacs.containsKey(norm)) {
                                 pendingNewPairMacs.add(norm);
                             }
@@ -1576,6 +1628,7 @@ public final class CarPlayBtProfileGuard {
                          * iPhones prompt "Use CarPlay?" immediately without waiting for iOS to initiate. */
                         boolean isPendingNewPair = pendingNewPairMacs.contains(norm);
                         if (wirelessOn && !knownMacs.contains(norm) && !deniedMacs.contains(norm)
+                                && !knownAaMacs.contains(norm)
                                 && (!fallbackMacs.contains(norm) || isPendingNewPair)
                                 && !forgottenBtMacs.containsKey(norm)) {
                             if (active != 0) {
@@ -1604,6 +1657,28 @@ public final class CarPlayBtProfileGuard {
                                         /* Second unknown phone in same snapshot: defer until first probe finishes. */
                                         hasDeferredUnknown = true;
                                     }
+                                }
+                            }
+                        }
+                        /* Wireless Android Auto: name each phone that connects over Bluetooth once,
+                         * unless it is a known iPhone. The daemon asks it whether it has the service.
+                         * There is one outgoing call at a time, so wait for a CarPlay probe. */
+                        if (settingsWirelessAaEnabled && active != 0 && !knownMacs.contains(norm)
+                                && !deniedAaMacs.contains(norm) && !forgottenBtMacs.containsKey(norm)) {
+                            seenActiveAa.add(norm);
+                            if (wirelessDaemonReady && !powerStandby && !anyCpActive
+                                    && !isRfcommActiveLocked(norm) && !activeAaBtMacs.contains(norm)) {
+                                if (probeMac == null && aaProbeMac == null) {
+                                    activeAaBtMacs.add(norm);
+                                    Long prev = (Long) lastAaProbeMs.get(norm);
+                                    if (prev == null || nowMs < prev.longValue()
+                                            || (nowMs - prev.longValue()) >= NEW_PROBE_COOLDOWN_MS) {
+                                        lastAaProbeMs.put(norm, new Long(nowMs));
+                                        aaProbePathSnapshot = aaBtProbePath;
+                                        aaProbeMac = norm;
+                                    }
+                                } else {
+                                    hasDeferredUnknown = true;
                                 }
                             }
                         }
@@ -1709,6 +1784,7 @@ public final class CarPlayBtProfileGuard {
                         }
                     }
                 }
+                activeAaBtMacs.retainAll(seenActiveAa);
                 if (!forgottenBtMacs.isEmpty()) {
                     Iterator fit = forgottenBtMacs.entrySet().iterator();
                     while (fit.hasNext()) {
@@ -1725,6 +1801,9 @@ public final class CarPlayBtProfileGuard {
         if (hasDevices) {
             if (probeMac != null && probePathSnapshot != null) {
                 writeSignalFile(probePathSnapshot, probeMac, nowMs, "BT probe for new peer ");
+            }
+            if (aaProbeMac != null && aaProbePathSnapshot != null) {
+                writeSignalFile(aaProbePathSnapshot, aaProbeMac, nowMs, "Android Auto probe for ");
             }
             if (wakeMac != null && wakePathSnapshot != null) {
                 writeSignalFile(wakePathSnapshot, wakeMac, nowMs, "BT wake for CarPlay peer ");
@@ -1788,8 +1867,13 @@ public final class CarPlayBtProfileGuard {
                 }
             }
         }
-        if (lastNewProbeMs.size() > 32) {
-            Iterator it = lastNewProbeMs.entrySet().iterator();
+        pruneProbeTimesLocked(lastNewProbeMs, nowMs);
+        pruneProbeTimesLocked(lastAaProbeMs, nowMs);
+    }
+
+    private static void pruneProbeTimesLocked(Map times, long nowMs) {
+        if (times.size() > 32) {
+            Iterator it = times.entrySet().iterator();
             while (it.hasNext()) {
                 Map.Entry e = (Map.Entry) it.next();
                 Long ts = (Long) e.getValue();

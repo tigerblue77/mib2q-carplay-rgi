@@ -29,6 +29,7 @@ JAVAC -encoding UTF-8 \
     "$PROJECT_DIR/tests/GatedPhoneCallTest.java" \
     "$PROJECT_DIR/tests/CockpitContactNameTest.java" \
     "$PROJECT_DIR/tests/CarPlayBtProfileGuardTest.java" \
+    "$PROJECT_DIR/tests/WirelessAndroidAutoTest.java" \
     "$PROJECT_DIR/tests/CarPlayWlanGuardTest.java" \
     "$PROJECT_DIR/tests/ObexAuthSuppressionTest.java"
 for variant in us eu cn cn1301 cn1404; do
@@ -91,6 +92,9 @@ for variant in us eu cn cn1301 cn1404; do
     JAVA -Xverify:none \
         -cp "$TEST_DIR:$PROJECT_DIR/build/$patch:$stock_cp:$OSGI_CP" \
         CarPlayBtProfileGuardTest
+    JAVA -Xverify:none \
+        -cp "$TEST_DIR:$PROJECT_DIR/build/$patch:$stock_cp:$OSGI_CP" \
+        com.luka.carplay.core.WirelessAndroidAutoTest
     JAVA -Xverify:none \
         -cp "$TEST_DIR:$PROJECT_DIR/build/$patch:$stock_cp:$OSGI_CP" \
         CarPlayWlanGuardTest

@@ -121,6 +121,19 @@ public final class CarPlaySettingsAvailabilityTest {
         check(CarPlaySettingsUi.getAltScale()==CarPlaySettingsUi.ALT_SCALE_STANDARD,"invalid itemSelected must clamp to Standard");
         check(altScale.getValue()==CarPlaySettingsUi.ALT_SCALE_STANDARD,"model value must clamp to Standard");
     }
+    /** The Fixture counts the rows without it, which is what a car without the library shows. */
+    static void wirelessAndroidAutoRow() throws Exception {
+        MenuController menu=new MenuController();
+        ScreenWidgetEVO screen=new ScreenWidgetEVO(2500140);
+        ContainerController main=new ContainerController(); main.add(menu); screen.add(main,1);
+        put(UI,null,"wirelessAaInstalled",Boolean.TRUE);
+        invoke(CarPlaySettingsUi.newFactory(framework),"buildCarPlaySettingsScreen",new Class[]{Screen.class,int.class},screen,0);
+        put(UI,null,"wirelessAaInstalled",Boolean.FALSE);
+        HMIView[] rows=screen.findViews(CarPlaySettingsUi.MODEL_WIRELESS_AA);
+        check(rows!=null && rows.length==1 && menu.getChild(2)==rows[0],"wireless_aa must sit right after Wireless CarPlay");
+        check(((MenuItemController)rows[0]).getType()==MenuItemController.TYPE_CHECKBOX,"wireless_aa must be a checkbox");
+        check(menu.getChildrenSize()==32,"one row more than without the library");
+    }
     static final class Fixture {
         final MenuController menu=new MenuController();
         final ScreenWidgetEVO screen=new ScreenWidgetEVO(2500140);
@@ -322,6 +335,7 @@ public final class CarPlaySettingsAvailabilityTest {
         put(UI,null,"hookPolicy",1);
         // Early detection, including repeated screen construction, keeps the same models.
         for(int amp:new int[]{-1,0,1,2,3,4,5,17,21}) new Fixture(amp).verify(amp>3);
+        wirelessAndroidAutoRow();
         Fixture f=new Fixture(-1); f.verify(false);
         notifyAmp(21); f.verify(false); check(events.size()==1,"callback bypassed HMI queue");
         drain(); f.verify(true);

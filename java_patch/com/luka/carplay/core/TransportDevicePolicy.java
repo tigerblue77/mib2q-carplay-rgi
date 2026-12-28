@@ -33,6 +33,7 @@ public final class TransportDevicePolicy {
     private static final int WLAN = 2;
     private static final int REMEMBER_CHOICE = 3200034;
     private static final String WIRELESS_ADDR_PREFIX = "bt:";
+    private static final String WIRELESS_AA_PREFIX = "aa:";
     private static final String POLICY_PATH = "/mnt/persist/carplay/wireless_policy.conf";
     private static final Hashtable transports = new Hashtable();
     private static volatile String policyPathOverride;
@@ -91,6 +92,8 @@ public final class TransportDevicePolicy {
         cachedAllWireless = new Hashtable();
         cachedDigestToBtKey = new Hashtable();
         forgottenTombstones.clear();
+        liveAaAddress = null;
+        endedAaAddress = null;
         activeDeviceForTest = null;
         activeDeviceTestOverride = false;
     }
@@ -161,9 +164,11 @@ public final class TransportDevicePolicy {
 
     /** Compute the 32-char lowercase hex MD5 that stock MHI2Q smartphone_integrator
      * DataProxy::addUniqueID (0x16EEF4) publishes as Device.deviceAddress for a WLAN phone:
-     * MD5(0xAC, 0x05, 0x00, 0x00 || ISO-8859-1 bytes of key). */
+     * MD5(vid, pid (both little endian) || ISO-8859-1 bytes of key). SI announces an iPhone as
+     * 05AC:0000 and an Android Auto phone ("aa:" key) as 18D1:2D00. */
     public static String siWirelessUniqueId(String key) {
         if (key == null || key.length() == 0) return null;
+        boolean androidAuto = isAaKey(key);
         byte[] keyBytes;
         try {
             keyBytes = key.getBytes("ISO-8859-1");
@@ -173,10 +178,10 @@ public final class TransportDevicePolicy {
         int msgLen = 4 + keyBytes.length;
         int numBlocks = ((msgLen + 8) >>> 6) + 1;
         byte[] buf = new byte[numBlocks << 6];
-        buf[0] = (byte) 0xac;
-        buf[1] = (byte) 0x05;
+        buf[0] = (byte) (androidAuto ? 0xd1 : 0xac);
+        buf[1] = (byte) (androidAuto ? 0x18 : 0x05);
         buf[2] = 0;
-        buf[3] = 0;
+        buf[3] = (byte) (androidAuto ? 0x2d : 0);
         System.arraycopy(keyBytes, 0, buf, 4, keyBytes.length);
         buf[msgLen] = (byte) 0x80;
         long bitLen = ((long) msgLen) << 3;
@@ -240,6 +245,18 @@ public final class TransportDevicePolicy {
         return new String(out);
     }
 
+    private static boolean isBtKey(String s) {
+        return s.length() >= 3 && s.substring(0, 3).equalsIgnoreCase(WIRELESS_ADDR_PREFIX);
+    }
+
+    private static boolean isAaKey(String s) {
+        return s.length() >= 3 && s.substring(0, 3).equalsIgnoreCase(WIRELESS_AA_PREFIX);
+    }
+
+    private static String canonicalKey(String s) {
+        return (isAaKey(s) ? WIRELESS_AA_PREFIX : WIRELESS_ADDR_PREFIX) + s.substring(3).toUpperCase();
+    }
+
     private static void recordPolicyKey(Hashtable set, Hashtable digestMap, String key) {
         if (key == null) return;
         String trimmed = key.trim();
@@ -252,8 +269,8 @@ public final class TransportDevicePolicy {
             set.put(digest, Boolean.TRUE);
             if (digestMap != null) digestMap.put(digest, trimmed);
         }
-        if (trimmed.length() > 3 && trimmed.substring(0, 3).equalsIgnoreCase(WIRELESS_ADDR_PREFIX)) {
-            String canonical = WIRELESS_ADDR_PREFIX + trimmed.substring(3).toUpperCase();
+        if (trimmed.length() > 3 && (isBtKey(trimmed) || isAaKey(trimmed))) {
+            String canonical = canonicalKey(trimmed);
             if (!canonical.equals(trimmed)) {
                 String canonicalDigest = siWirelessUniqueId(canonical);
                 if (canonicalDigest != null) {
@@ -374,13 +391,13 @@ public final class TransportDevicePolicy {
         }
     }
 
-    /** True if the device address belongs to Wireless CarPlay (recorded WLAN, bt: prefix,
+    /** True if the device address belongs to a wireless phone (recorded WLAN, bt: or aa: prefix,
      * or SI addUniqueID MD5 hash matching a persisted wireless_policy.conf entry). */
     public static synchronized boolean isWirelessAddress(String address) {
         if (address == null || address.length() == 0) return false;
         Integer transport = (Integer) transports.get(address);
         if (transport != null) return transport.intValue() == WLAN;
-        if (address.length() >= 3 && address.substring(0, 3).equalsIgnoreCase(WIRELESS_ADDR_PREFIX)) {
+        if (isBtKey(address) || isAaKey(address)) {
             return true;
         }
         if (address.length() == 32) {
@@ -549,7 +566,7 @@ public final class TransportDevicePolicy {
         return isAttached;
     }
 
-    /** Resolve an SI uniqueID MD5 digest, COLUMN_KEY, or bt: key back to its canonical bt: SDK key. */
+    /** Resolve an SI uniqueID MD5 digest, COLUMN_KEY, or bt:/aa: key back to its canonical SDK key. */
     public static synchronized String resolveWirelessBtKey(String addressOrKey) {
         String addr = extractAddress(addressOrKey);
         if (addr == null) return null;
@@ -565,8 +582,8 @@ public final class TransportDevicePolicy {
         if (resolved != null) return resolved;
         resolved = CarPlayBtProfileGuard.findSdkKeyForAddress(trimmed);
         if (resolved != null) return resolved;
-        if (trimmed.length() == 20 && trimmed.substring(0, 3).equalsIgnoreCase(WIRELESS_ADDR_PREFIX)) {
-            return WIRELESS_ADDR_PREFIX + trimmed.substring(3).toUpperCase();
+        if (trimmed.length() == 20 && (isBtKey(trimmed) || isAaKey(trimmed))) {
+            return canonicalKey(trimmed);
         }
         return null;
     }
@@ -654,10 +671,11 @@ public final class TransportDevicePolicy {
     private static synchronized boolean isForgottenDevice(TMDevice device) {
         if (device == null) return false;
         de.audi.app.terminalmode.device.TMDeviceID uid = device.getUniqueID();
-        return uid != null && device.isCarplayDevice() && isForgottenAddress(uid.address);
+        return uid != null && (device.isCarplayDevice() || device.isAndroidAutoDevice())
+            && isForgottenAddress(uid.address);
     }
 
-    /** Intercept Delete on an attached-but-inactive Wireless CarPlay phone in MMI Connection Manager:
+    /** Intercept Delete on an attached-but-inactive wireless phone in MMI Connection Manager:
      *  deletes the Java TMDeviceControl entry, suppresses immediate BT re-probe, and notifies
      *  wireless-daemon + libsi_adapter.so (SI_FORGET_PEER) to drop it cleanly. */
     public static boolean interceptAttachedDelete(
@@ -665,7 +683,7 @@ public final class TransportDevicePolicy {
             TMDeviceControl control) {
         if (control == null) return false;
         TMDevice device = control.getTmDevice();
-        if (device == null || !wireless(device)) return false;
+        if (device == null || !(wireless(device) || wirelessAa(device))) return false;
         TMDevice.ConnectionState cs = device.connectionState();
         if (cs != null
                 && (cs.is(TMDevice.ConnectionState.ACTIVE)
@@ -690,7 +708,7 @@ public final class TransportDevicePolicy {
             controlMachines.remove(control);
             lastPhysicalDevices.remove(control);
         }
-        Log.i(TAG, "Forgetting inactive wireless CarPlay device addr=" + addr + " btKey=" + btKey);
+        Log.i(TAG, "Forgetting inactive wireless device addr=" + addr + " btKey=" + btKey);
         if (deviceManager != null) {
             deviceManager.deleteMe(control);
         }
@@ -701,6 +719,36 @@ public final class TransportDevicePolicy {
         if (device == null) return false;
         de.audi.app.terminalmode.device.TMDeviceID uid = device.getUniqueID();
         return uid != null && device.isCarplayDevice() && isWirelessAddress(uid.address);
+    }
+
+    private static synchronized boolean wirelessAa(TMDevice device) {
+        if (device == null) return false;
+        de.audi.app.terminalmode.device.TMDeviceID uid = device.getUniqueID();
+        return uid != null && device.isAndroidAutoDevice() && isWirelessAddress(uid.address);
+    }
+
+    /* SI refuses to connect a wireless phone again in the first two seconds after it leaves. Stock
+     * asks right away for an Android Auto phone and then waits 30 s in Connecting. Skip that one
+     * automatic attempt: the daemon starts the session when the phone is really back. */
+    private static final long AA_RECONNECT_GUARD_MS = 2000L;
+    private static String liveAaAddress;
+    private static String endedAaAddress;
+    private static long endedAaMs;
+
+    static synchronized void observeAaState(String address, int state, long nowMs) {
+        if (state == DSI_STATE_CONNECTED || state == DSI_STATE_STARTED) {
+            liveAaAddress = address;
+            endedAaAddress = null;
+        } else if (address != null && address.equals(liveAaAddress)) {
+            liveAaAddress = null;
+            endedAaAddress = address;
+            endedAaMs = nowMs;
+        }
+    }
+
+    static synchronized boolean justEndedAa(String address, long nowMs) {
+        return address != null && address.equals(endedAaAddress)
+            && nowMs >= endedAaMs && nowMs - endedAaMs < AA_RECONNECT_GUARD_MS;
     }
 
     /* SI -> HMI DSI connection states (TMDeviceControl.setConnectionStateByDSIState). */
@@ -852,6 +900,9 @@ public final class TransportDevicePolicy {
                 controlMachines.remove(control);
                 lastPhysicalDevices.remove(control);
             }
+            if (wirelessAa(device)) {
+                observeAaState(device.getUniqueID().address, state, System.currentTimeMillis());
+            }
             return;
         }
         Object phys;
@@ -933,6 +984,9 @@ public final class TransportDevicePolicy {
      * ignore auto-activation without calling SI.disconnectDevice (no iPod). */
     public static boolean shouldIgnoreAutoActivation(TMDevice device) {
         if (isForgottenDevice(device)) return true;
+        if (wirelessAa(device) && justEndedAa(device.getUniqueID().address, System.currentTimeMillis())) {
+            return true;
+        }
         return isWiredCarPlayDevice(device) && !CarPlaySettingsUi.isUsbCarPlayEnabled();
     }
 
@@ -947,6 +1001,9 @@ public final class TransportDevicePolicy {
         if (device == null) return false;
         if (wireless(device) && CarPlaySettingsUi.isWirelessCarPlayEnabled()) {
             clearForgotten(device.getUniqueID().address);
+        } else if (wirelessAa(device) && CarPlaySettingsUi.isWirelessAaEnabled()) {
+            clearForgotten(device.getUniqueID().address);
+            synchronized (TransportDevicePolicy.class) { endedAaAddress = null; }
         }
         if (shouldIgnoreAutoActivation(device)) {
             if (isWiredCarPlayDevice(device)) {

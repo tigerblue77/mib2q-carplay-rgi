@@ -104,6 +104,7 @@ valid queued state. See [Input commands](../altscreen-and-video/ALTSCREEN_INPUT_
 | 1006 | `rgi_far` | 0 Always next turn, 1 Straight arrow when far, 2 Hidden until the turn is near; Java route-guidance policy |
 | 1008 | `sound_processing` | 0 Off, 1 On; General profile **Sound processing** toggle (`SoundProcessingProfiles`) |
 | 1010–1011, 1015 | `wireless_carplay`, `usb_carplay`, `wifi_internet` | 0 Off, 1 On; connection settings |
+| 1050 | `wireless_aa` | 0 Off, 1 On; wireless Android Auto, only read when `libaa_wireless.so` is installed |
 | 1014, 1016 | `touchpad_mode`, `cursor_speed` | Touchpad Cursor/D-pad mode and speed preset (`0..3`) |
 | 1019–1025 | `key_action[0..5]`, `key_hold` | Console button assignments (`MENU`, `NAV`, `MEDIA`, `TEL`, `RADIO`) and **Hold Key for Car Function** |
 | 1026 | `rgi_far_timing` | 0 Early (1500/3000 m), 1 Medium (750/2000 m), 2 Late (350/1600 m); Java route-guidance policy |
