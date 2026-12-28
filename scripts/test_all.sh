@@ -6,6 +6,7 @@
 #   ./scripts/test_all.sh --fast             # skip long libFuzzer runs (~2 min faster)
 #   ./scripts/test_all.sh wireless           # run only the wireless group
 #   ./scripts/test_all.sh --fast checks amp  # run selected groups in fast mode
+#   ./scripts/test_all.sh --no-skip          # fail on a skip that known_skips.txt does not list
 #   ./scripts/test_all.sh --list             # show available groups
 set -uo pipefail
 
@@ -14,6 +15,8 @@ cd "$ROOT"
 
 ALL_GROUPS=(checks amp hook sanitizers renderers java wireless installer)
 FAST=0
+NO_SKIP=0
+KNOWN_SKIPS="$ROOT/scripts/known_skips.txt"
 SELECTED_GROUPS=()
 
 while [ "$#" -gt 0 ]; do
@@ -21,8 +24,11 @@ while [ "$#" -gt 0 ]; do
         --fast)
             FAST=1
             ;;
+        --no-skip)
+            NO_SKIP=1
+            ;;
         --list|-h|--help)
-            echo "Usage: $0 [--fast] [group ...]"
+            echo "Usage: $0 [--fast] [--no-skip] [group ...]"
             echo "Groups: ${ALL_GROUPS[*]}"
             exit 0
             ;;
@@ -60,6 +66,17 @@ FAIL=0
 SKIP=0
 NESTED_SKIP=0
 FAILED_NAMES=()
+UNKNOWN_SKIPS=()
+
+# A skip is known when its line contains one of the texts of known_skips.txt.
+note_skip() {
+    local known
+    while IFS= read -r known; do
+        case "$known" in ''|'#'*) continue ;; esac
+        case "$1" in *"$known"*) return ;; esac
+    done < "$KNOWN_SKIPS"
+    UNKNOWN_SKIPS+=("$1")
+}
 
 run_step() {
     local name="$1"
@@ -76,7 +93,8 @@ run_step() {
         while IFS= read -r line; do
             printf '         | %s\n' "$line"
             NESTED_SKIP=$((NESTED_SKIP + 1))
-        done < <(grep -E '(^|[[:space:]])SKIP([[:space:]]|$)' "$log")
+            note_skip "$name: $line"
+        done < <(grep -E '(^|[[:space:]]|\[)SKIP(PED)?([[:space:]]|[]:]|$)|skipped=[1-9]' "$log")
     else
         local rc=$?
         t1=$(date +%s)
@@ -93,6 +111,7 @@ skip_step() {
     local reason="$2"
     printf '  [SKIP] %-44s (%s)\n' "$name" "$reason"
     SKIP=$((SKIP + 1))
+    note_skip "$name: $reason"
 }
 
 run_graft_dial_retry() {
@@ -217,5 +236,12 @@ if [ "$FAIL" -ne 0 ]; then
     for name in "${FAILED_NAMES[@]}"; do
         echo "  - $name"
     done
+fi
+if [ "$NO_SKIP" -eq 1 ] && [ "${#UNKNOWN_SKIPS[@]}" -ne 0 ]; then
+    echo "Skipped, and not in scripts/known_skips.txt:"
+    for line in "${UNKNOWN_SKIPS[@]}"; do
+        echo "  - $line"
+    done
     exit 1
 fi
+[ "$FAIL" -eq 0 ]

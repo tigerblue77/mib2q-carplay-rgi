@@ -1,0 +1,15 @@
+# Skips that test_all.sh --no-skip, and so a release, accepts.  Each line is a text that the
+# skip line contains.  Give the reason above it, and remove it once the test can run.
+
+# No stock classes of these trains in java_stock/ yet (java_stock/trains.txt).
+SKIP MHI2Q_US_AUG22_P5145
+SKIP MHI2Q_ER_AUG22_P5152
+SKIP MHI2Q_JP_AUG22_P1017
+SKIP MHI2Q_CN_AUG22_P1002
+
+# The unit has pdksh.  dash, /bin/sh on Debian and Ubuntu, cannot run the installer; the
+# test fails when no other shell is installed.
+SKIP /bin/sh (no base-N arithmetic)
+
+# OpenGL comparison that only builds on macOS.
+SKIP maneuver_parity_test (macOS

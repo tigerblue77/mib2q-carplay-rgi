@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Full pre-release verification gate for mhi2-carplay:
 #   1. All host test groups via scripts/test_all.sh, ASan + UBSan and fuzzing included
-#   2. Optional MU1316 QEMU headless UI smoke test
+#   2. MU1316 QEMU headless UI smoke test
+# A test that is skipped fails the gate, unless scripts/known_skips.txt lists it.
 #
 # Usage:
-#   ./scripts/test_release.sh                           # full host suite
-#   ./scripts/test_release.sh --fast                    # skip libFuzzer in test_all.sh
-#   ./scripts/test_release.sh --installer build/install_*.zip  # also boot MU1316 QEMU ui-e2e
+#   ./scripts/test_release.sh --installer build/install_*.zip
+# Without --installer (no QEMU) or with --fast (no libFuzzer), it runs the rest and then
+# reports the gate as incomplete.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -48,7 +49,7 @@ done
 [ -f build/release/install/mod/custom.sh ] || { echo "Run make build before test-release" >&2; exit 1; }
 
 echo "=== [release 1/2] Unified host test suite ==="
-./scripts/test_all.sh "${FAST_ARG[@]}"
+./scripts/test_all.sh --no-skip ${FAST_ARG[@]+"${FAST_ARG[@]}"}
 
 if [ -n "$INSTALLER" ]; then
     echo "=== [release 2/2] MU1316 QEMU headless ui-e2e ==="
@@ -57,4 +58,9 @@ else
     echo "=== [release 2/2] MU1316 QEMU ui-e2e skipped (pass --installer <zip> to enable) ==="
 fi
 
+# A part that was left out must not look like a pass.
+if [ "${#FAST_ARG[@]}" -ne 0 ] || [ -z "$INSTALLER" ]; then
+    echo "=== RELEASE GATE INCOMPLETE: run it without --fast and with --installer ===" >&2
+    exit 1
+fi
 echo "=== RELEASE GATE PASSED ==="
