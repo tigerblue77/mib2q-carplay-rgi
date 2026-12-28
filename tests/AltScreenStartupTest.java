@@ -74,11 +74,59 @@ public final class AltScreenStartupTest {
         module.stop();
         check(!field("rendererReady").getBoolean(null), "stop retained the previous session's readiness");
     }
+    private static void startWorker(final AltScreenModule module) {
+        Thread worker = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    Method m = AltScreenModule.class.getDeclaredMethod("switchLoop");
+                    m.setAccessible(true);
+                    m.invoke(module);
+                } catch (Exception e) { throw new AssertionError(e); }
+            }
+        });
+        worker.setDaemon(true);
+        worker.start();
+    }
+    private static void settled(int context) throws Exception {
+        long end = System.currentTimeMillis() + 3000;
+        Object lock = field("LOCK").get(null);
+        while (System.currentTimeMillis() < end) {
+            synchronized (lock) { if (field("currentCtx").getInt(null) == context) return; }
+            Thread.sleep(5);
+        }
+        throw new AssertionError("context " + context + " not applied");
+    }
+    /** The stock map stays until the renderer has a picture, and comes back without one. */
+    private static void androidAuto(AltScreenModule module, Display display) throws Exception {
+        field("androidAutoSession").setBoolean(null, true);
+        field("dm").set(module, display.manager());
+        field("connected").setBoolean(null, true);
+        field("rendererEpoch").setInt(null, 7);
+        AltScreenModule.applyRendererState(7, true, false);
+        startWorker(module);
+        display.expect(74); settled(74);
+        check(!AltScreenModule.isClusterMapActive() && !AltScreenModule.consumeSteeringWheelScale(1),
+            "stock map lost without a picture");
+        AltScreenModule.setNavActive(true);
+        display.expect(82); settled(82);
+        AltScreenModule.applyRendererState(7, true, true);
+        display.expect(72);
+        display.expect(80); settled(80);
+        check(AltScreenModule.consumeSteeringWheelScale(1), "roller moved the hidden stock map");
+        AltScreenModule.setNavActive(false);
+        display.expect(81); settled(81);
+        AltScreenModule.applyRendererState(7, true, false);
+        display.expect(74);
+        display.expectQuiet();
+        check(!AltScreenModule.isConnected(), "View button pinned on the stock map");
+        System.out.println("AltScreenStartupTest: android-auto PASS");
+    }
     public static void main(String[] args) throws Exception {
         Log.setLevel(-1);
         final AltScreenModule module = new AltScreenModule();
         Display display = new Display();
         String scenario = args[0];
+        if ("android-auto".equals(scenario)) { androidAuto(module, display); return; }
         boolean fpkNoRate = "fpk-no-rate".equals(scenario);
         field("useMostEncoderRate").setBoolean(null, !fpkNoRate);
         display.holdBounce = "bounce-loss".equals(scenario);

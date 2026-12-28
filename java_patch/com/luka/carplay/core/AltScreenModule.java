@@ -100,7 +100,7 @@ public final class AltScreenModule implements Module, CarplayBus.Listener {
     public static boolean consumeSteeringWheelScale(int steps) {
         if (!isClusterMapActive()) return false;
 
-        if (steps != 0) {
+        if (steps != 0 && !androidAutoSession) {   /* Android Auto has no zoom command */
             if (steps > 127) steps = 127;
             else if (steps < -127) steps = -127;
             byte[] payload = new byte[]{ (byte) steps };
@@ -110,16 +110,17 @@ public final class AltScreenModule implements Module, CarplayBus.Listener {
         return true;
     }
 
-    /* An Android Auto session has no map for plane 99: the stock map stays and the maneuver goes
-     * on top of it (ctx 82).  Set at start(), so the teardown still sees its own session. */
-    private static volatile boolean sessionHasMap = true;
+    /* An Android Auto phone sends a map only with the gal hook: until the renderer has a picture,
+     * the stock map stays and the maneuver goes on top of it (ctx 82).
+     * Set at start(), so the teardown still sees its own session. */
+    private static volatile boolean androidAutoSession = false;
 
     private static boolean phoneMapEnabled() {
-        return sessionHasMap
+        return (!androidAutoSession || videoAvailable)
             && com.luka.carplay.connectivity.CarPlaySettingsUi.isAltScreenEnabled();
     }
 
-    /** True while CarPlay's map stream (plane 99, ctx 80/81) is intended for the cluster. */
+    /** True while the phone's map stream (plane 99, ctx 80/81) is intended for the cluster. */
     public static boolean isClusterMapActive() {
         return platformSupported
             && phoneMapEnabled()
@@ -240,6 +241,9 @@ public final class AltScreenModule implements Module, CarplayBus.Listener {
     private static boolean sendViewAreaMode(String reason) {
         int mode;
         synchronized (LOCK) { mode = effectiveViewAreaModeLocked(); }
+        if (androidAutoSession)
+            return com.luka.carplay.aa.AaClusterView.publish(
+                mode != VIEWAREA_FULLSCREEN, mode == VIEWAREA_CLASSICSCREEN);
         byte[] payload = new byte[3];
         payload[0] = (byte) mode;
         payload[1] = (byte) (VIEWAREA_ANIMATION_MS & 0xff);
@@ -495,7 +499,7 @@ public final class AltScreenModule implements Module, CarplayBus.Listener {
         }
         platformSupported = true;
         useMostEncoderRate = !isFpkDirectLvds(fw);
-        sessionHasMap = !CarPlayApp.isAndroidAutoActive();
+        androidAutoSession = CarPlayApp.isAndroidAutoActive();
         enabled = true;
 
         IDisplayManager d = null;

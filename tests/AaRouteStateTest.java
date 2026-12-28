@@ -171,15 +171,30 @@ public final class AaRouteStateTest {
         VcMapViewGate.resetForTest();
     }
 
+    /* aa_hook/aa_uiconfig.c view_read() parses exactly these bytes. */
+    private static void viewRecord() throws Exception {
+        check("full         0      0\n".equals(AaClusterView.record(false, true)), "large map view");
+        check("classic      0      0\n".equals(AaClusterView.record(true, true)), "classic record");
+        check("sport        0      0\n".equals(AaClusterView.record(true, false)), "sport record");
+        java.io.File f = java.io.File.createTempFile("aa_cluster_view", null);
+        try {
+            check(AaClusterView.write(f.getPath(), AaClusterView.record(true, true))
+                && AaClusterView.write(f.getPath(), AaClusterView.record(true, false)), "record not written");
+            check(f.length() == 22, "record not rewritten in place");
+        } finally { f.delete(); }
+        check(!AaClusterView.write(f.getPath() + "/none", "x"), "failed write reported as done");
+    }
+
     public static void main(String[] args) throws Exception {
         route(new AaRgState());
         parkedStart();
         laneRecords();
         gate();
+        viewRecord();
         System.out.println(
                 "AaRouteStateTest: "
                         + checks
                         + " checks (AA sequence -> CarplayBus frames, parked start, "
-                        + "lanes, VC map-view gate) PASS");
+                        + "lanes, VC map-view gate, view record) PASS");
     }
 }

@@ -18,7 +18,9 @@ It is off by default. The head unit reads `/mnt/app/root/android_auto.on` once, 
 
 One phone owns the modules at a time. `CarPlayApp.isActive()` means a CarPlay session; an Android Auto session is `isAndroidAutoActive()`. Android Auto runs the altScreen and route guidance modules only. The others talk to the CarPlay hook.
 
-The phone sends no map on this path. The cluster keeps the stock map and shows the maneuver on top of it (context 82, see [Cluster Contexts](CLUSTER_CONTEXTS.md)). Without a route it stays on context 74.
+The phone sends its own map only with a hook in `gal` that opens a cluster display. Until `altscreen_render` reports a picture, the cluster keeps the stock map and shows the maneuver on top of it (context 82, see [Cluster Contexts](CLUSTER_CONTEXTS.md)); without a route it stays on context 74. With a picture it is the CarPlay pair: 81, and 80 with a route. When the picture stops, the stock map comes back. "Maps on Cluster" off keeps the stock map.
+
+While the phone's map is shown, the roller does not zoom: Android Auto has no zoom command, and the stock map is hidden. The View button changes the safe area. `AaClusterView` writes the view to `/tmp/aa_cluster_view` for the hook.
 
 When Android Auto navigates, stock tells the Virtual Cockpit to leave its map view. `VcMapViewGate` holds that message back while one of our contexts is shown, and sends the stock value again when it is left.
 
