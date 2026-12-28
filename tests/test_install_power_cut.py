@@ -225,6 +225,15 @@ def drive(workers, args):
     check_lock(first, stock, installed)
     compare(end(installed, 'new'), installed, 'a second install changes the unit')
     compare(end(older, 'new'), installed, 'an upgrade differs from a new install')
+    # A wired install adds only the safe mode line to boot.sh; the wireless one comes later.
+    boot = 'system/etc/boot/boot.sh'
+    line = b''.join(l for l in installed[boot][1].splitlines(True) if b'carplay_boot_guard' in l)
+    no_guard = installed[boot][1].replace(line, b'')
+    wired = dict(stock)
+    wired[boot] = (stock[boot][0], stock[boot][1].replace(b'startup.sh &\n', b'startup.sh &\n' + line))
+    if not line or wired[boot] == stock[boot]:
+        raise Failure('no safe mode line in boot.sh')
+    compare(end(wired, 'new'), installed, 'a wireless install after a wired one')
     for card, action in (('uninstall', 'install'), ('new', 'uninstall')):
         compare(end(installed, card, action), stock, 'uninstall by the %s card' % card)
 
@@ -240,6 +249,7 @@ def drive(workers, args):
         states.append({p[4:]: (0, d) for p, d in unit.payload_files(version).items()})
     states.append({'app/eso/bin/apps/smartphone_integrator':
                    (0, unit.SI_STOCK.replace(b'\x00\x30\xa0\xe3', b'\x2e\x33\x09\xe0'))})
+    complete[boot] = {no_guard}   # between its two edits
     for state in states:
         for path, value in files(state).items():
             if not path.endswith('.carplay-stock'):

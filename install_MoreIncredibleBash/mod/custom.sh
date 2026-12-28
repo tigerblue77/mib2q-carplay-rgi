@@ -56,6 +56,7 @@ OTG_CLEANUP=/mnt/app/root/hooks/carplay_ncm_cleanup.sh
 SI_WIRELESS_DIR=/mnt/app/root/si-wireless
 RC_LOCAL=/mnt/app/root/rc.local
 BOOT_SH=/mnt/system/etc/boot/boot.sh
+BOOT_GUARD=$ROOT/mnt/app/root/hooks/carplay_boot_guard.sh
 WIRELESS_DIR=/mnt/persist/carplay
 WIRELESS_PAIRING_DIR=$WIRELESS_DIR/pairing
 WIRELESS_ENV=$WIRELESS_DIR/wireless_carplay.env
@@ -128,9 +129,14 @@ switch_over() {
         # First, because it can fail and undoes itself. Until the files below are in place the
         # hook in boot.sh and the block in rc.local find nothing to start.
         set -- "$RC_LOCAL"; [ -f "$BOOT_SH" ] && set -- "$RC_LOCAL" "$BOOT_SH"
+        # The backup it makes of boot.sh must be the stock file, without our safe mode line.
+        [ -e "$BOOT_SH.carplay-stock" ] || /bin/sh "$BOOT_GUARD" rollback "$BOOT_SH" || abort_install
         /bin/sh "$WDIR/hooks/rc_local_manage.sh" install "$@" ||
             { echo "FAILED wireless autostart install ($*)"; abort_install; }
     fi
+    [ -f "$BOOT_SH" ] && mkdir -p "$WIRELESS_DIR" && chmod 700 "$WIRELESS_DIR" &&
+        /bin/sh "$BOOT_GUARD" install "$BOOT_SH" ||
+        echo "  WARN no safe mode on this unit ($BOOT_SH could not be extended)"
     echo "Switching to the prepared files..."
     remove_java || { echo "FAILED remove the installed Java - run the install again, or the uninstaller"; exit 1; }
     failed=0
@@ -149,6 +155,7 @@ switch_over() {
 
 # The very last step: only a complete installation loads our Java.
 enable_java() {
+    rm -f "$WIRELESS_DIR"/boot_fail.* "$WIRELESS_DIR/safe_mode"
     [ -n "$JAVA_JAR" ] || return 0
     sync
     mv -f "$JARS/$JAVA_JAR.carplay-staged" "$JARS/$JAVA_JAR" ||
@@ -1637,6 +1644,7 @@ uninstall)
     check_stock || { rm -f "$LIST"; exit 1; }
     clean_leftovers
     remove_java || { echo "FAILED (uninstall): could not remove the CarPlay Java"; rm -f "$LIST"; exit 1; }
+    /bin/sh "$BOOT_GUARD" rollback "$BOOT_SH" || echo "  WARN boot.sh keeps the safe mode line, which starts nothing"
     RESTORE_FAIL=0
     # Restore stock SI first before uninstall_wireless removes $SI_WIRELESS_DIR.
     if [ -e "$SI_BIN.carplay-stock" ]; then

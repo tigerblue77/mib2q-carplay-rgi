@@ -88,7 +88,8 @@ def payload_files(version):
     blob = lambda name: ('payload %s %s ' % (version, name)).encode() * 40
     # one or two files of each kind: every payload file takes the same path through the installer
     files = {'mnt/' + HOOKS + n: blob(n) for n in ('libcarplay_hook.so', 'maneuver_render')}
-    for path in [SI_DIR / 'carplay.env', SI_DIR / 'carplay_startup.sh', SI_DIR / 'carplay_ncm_cleanup.sh']:
+    for path in [SI_DIR / 'carplay.env', SI_DIR / 'carplay_startup.sh', SI_DIR / 'carplay_ncm_cleanup.sh',
+                 SI_DIR / 'carplay_boot_guard.sh']:
         files['mnt/' + HOOKS + path.name] = path.read_bytes() + ('# %s\n' % version).encode()
     for name in ('carplay_hook.jar', 'carplay_hook_cn.jar'):
         files['mnt/' + JARS + name] = blob(name)
@@ -172,12 +173,14 @@ class Unit:
         put(wireless / 'mfi/certificate.p7b', b'certificate')
         put(wireless / 'mfi/identity.pk8', b'key')
 
+        put(res / 'root/mnt' / HOOKS / 'carplay_boot_guard.sh', self.shell_text(SI_DIR / 'carplay_boot_guard.sh'))
         sums = ''.join('%s  %s\n' % (hashlib.sha256(p.read_bytes()).hexdigest(), p.relative_to(card).as_posix())
                        for p in sorted(card.rglob('*')) if p.is_file())
         put(res / 'manifest.sha256', sums.encode())
 
         removal = self.base / 'card/uninstall'
         put(removal / 'custom.sh', self.shell_text(ROOT / 'uninstall_MoreIncredibleBash/mod/custom.sh'))
+        put(removal / 'carplay/carplay_boot_guard.sh', self.shell_text(SI_DIR / 'carplay_boot_guard.sh'))
         for name in ('stock_guard.sh', 'stock_guard.py', 'rc_local_manage.sh'):
             put(removal / 'carplay' / name, (res / name).read_bytes())
         return card
