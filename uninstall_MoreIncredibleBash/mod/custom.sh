@@ -33,6 +33,7 @@ OWNED="/mnt/app/root/hooks/libcarplay_hook.so
 /mnt/app/root/hooks/carplay_monitor.sh
 /mnt/app/root/hooks/carplay_processes.sh
 /mnt/app/root/hooks/carplay_cleanup.sh
+/mnt/app/root/hooks/carplay_boot_guard.sh
 /mnt/app/root/hooks/carplay_ncm_cleanup.sh
 /mnt/app/root/hooks/wireless-daemon
 /mnt/app/root/hooks/dio_owner_exec
@@ -76,6 +77,8 @@ mount -uw /mnt/app    2>/dev/null || true
 mount -uw /mnt/system 2>/dev/null || true
 clean_leftovers
 remove_java || { echo "FAILED (uninstall): could not remove the CarPlay Java"; exit 1; }
+/bin/sh "$D/carplay/carplay_boot_guard.sh" rollback /mnt/system/etc/boot/boot.sh ||
+    echo "  WARN boot.sh keeps the safe mode line, which starts nothing"
 
 # 0. roll back Wireless CarPlay autostart in rc.local + boot.sh before removing helpers.
 RCM=

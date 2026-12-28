@@ -43,7 +43,8 @@ clean_leftovers() {
 
 # Our Java goes first in every change: without it the HMI is stock and always starts.
 remove_java() {
-    rm -f "$JARS/carplay_hook.jar" "$JARS/carplay_hook_cn.jar" && sync
+    rm -f "$JARS/carplay_hook.jar" "$JARS/carplay_hook_cn.jar" \
+          "$JARS/carplay_hook.jar.carplay-safe" "$JARS/carplay_hook_cn.jar.carplay-safe" && sync
 }
 
 # ---- E2P / firmware / foreign-mod gates --------------------------------------

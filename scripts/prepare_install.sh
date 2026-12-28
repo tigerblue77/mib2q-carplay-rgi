@@ -136,7 +136,7 @@ for card in "$MOD" "$UMOD"; do
     cp "$PROJECT_DIR"/deploy/binpatch/stock_guard.{py,sh} "$card/carplay/"
 done
 cp "$PROJECT_DIR/uninstall_MoreIncredibleBash/mod/"{command,custom}.sh "$UMOD/"
-cp "$PROJECT_DIR/wireless/integration/rc_local_manage.sh" "$UMOD/carplay/"
+cp "$PROJECT_DIR/wireless/integration/rc_local_manage.sh" "$PROJECT_DIR/deploy/smartphone_integrator/carplay_boot_guard.sh" "$UMOD/carplay/"
 chmod 755 "$UMOD/custom.sh" "$UMOD/command.sh" "$UMOD/carplay/rc_local_manage.sh"
 cp "$PROJECT_DIR/logging_MoreIncredibleBash/mod/"{command,custom}.sh "$LMOD/"
 chmod 755 "$LMOD/custom.sh" "$LMOD/command.sh"
@@ -213,7 +213,7 @@ cp "$IN/libcarplay_apac.so" "$HOOKS/"
 cp "$PROJECT_DIR/models/scene-masknet-v2/scene_masknet_v2.bin" "$HOOKS/"
 cp "$PROJECT_DIR/build/maneuver_render" "$PROJECT_DIR/build/altscreen_render" "$HOOKS/"
 cp "$PROJECT_DIR/maneuver_render/resources/flag_atlas.rgba" "$HOOKS/"
-cp "$SI/carplay.env" "$SI"/carplay_{startup,monitor,processes,cleanup,ncm_cleanup}.sh "$HOOKS/"
+cp "$SI/carplay.env" "$SI"/carplay_{startup,monitor,processes,cleanup,ncm_cleanup,boot_guard}.sh "$HOOKS/"
 # NCM fence: the installer replaces the scripts only over the exact stock copy and patches the two
 # command lines of the Lua in place (patch_ncm); the Lua pair is the uninstall copy and the test reference.
 NCM=$PROJECT_DIR/deploy/experimental/usb_replug_recovery/bundle_mu1316_p5087

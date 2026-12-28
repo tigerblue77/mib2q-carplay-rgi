@@ -125,7 +125,8 @@ public final class CarPlayApp {
             try { CarPlaySettingsUi.boot(fwRef.framework()); } catch (Throwable t) { Log.w(TAG, "carplay settings: " + t); }
             try { CarPlayBtProfileGuard.start(fwRef.framework()); } catch (Throwable t) { Log.w(TAG, "carplay bt guard: " + t); }
         }
-        Log.i(TAG, "transport up (bus always-on) build=" + BUILD_ID);
+        /* WARN on purpose: carplay_boot_guard.sh waits for "transport up" in the log at every boot. */
+        Log.w(TAG, "transport up (bus always-on) build=" + BUILD_ID);
     }
 
     public static void onActivate(Object context) {
