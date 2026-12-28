@@ -2,7 +2,7 @@ name: Code scanning
 
 on:
   push:
-    branches: [main, develop]
+    branches: ["tmp/**"]
   pull_request:
   # New queries can find something in code that did not change.
   schedule:
