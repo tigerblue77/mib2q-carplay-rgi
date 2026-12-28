@@ -91,9 +91,10 @@ $NCM_LUA
 # MADE lists the files this run added (backups, marks), which abort_install takes away again.
 SWITCH=
 MADE=/dev/null
+# activate <temp file> <destination> [file it must be an exact copy of]
 activate() {
     if [ -z "$SWITCH" ]; then mv -f "$1" "$2"; return; fi
-    mv -f "$1" "$2.carplay-staged" && echo "mv $2" >> "$SWITCH"
+    mv -f "$1" "$2.carplay-staged" && echo "mv $2${3:+ $3}" >> "$SWITCH"
 }
 remove() {
     if [ -z "$SWITCH" ]; then rm -rf "$1"; return; fi
@@ -119,7 +120,9 @@ abort_install() {
 }
 
 switch_over() {
-    sync   # every prepared file is on disk before the first rename
+    # Every prepared file is on disk, read back and correct before the first rename.
+    find_mp && "$mp" -X heapsize=8M "$RES/stage_check.py" staged "$SWITCH" "$ROOT" ||
+        { echo "FAILED: the prepared files could not be verified"; abort_install; }
     if [ "$WIRELESS_ACTIVE" = 1 ]; then
         # First, because it can fail and undoes itself. Until the files below are in place the
         # hook in boot.sh and the block in rc.local find nothing to start.
@@ -129,7 +132,7 @@ switch_over() {
     fi
     echo "Switching to the prepared files..."
     failed=0
-    while read -r op f; do
+    while read -r op f _; do
         case $op in
             mv) [ ! -e "$f.carplay-staged" ] || mv -f "$f.carplay-staged" "$f" || { echo "FAILED activate $f"; failed=1; } ;;
             restore) mv -f "$f.carplay-stock" "$f" || { echo "FAILED restore $f"; failed=1; } ;;
@@ -164,14 +167,14 @@ same_text() { [ -f "$1" ] && [ -f "$2" ] && [ "$(cat "$1")" = "$(cat "$2")" ]; }
 backup_once() {
     [ -e "$2" ] && return 0
     _btmp=$2.tmp.$$
-    cp -p "$1" "$_btmp" && made "$2" && mv -f "$_btmp" "$2" || { rm -f "$_btmp"; echo "FAILED backup $2"; return 1; }
+    cp -p "$1" "$_btmp" && sync && made "$2" && mv -f "$_btmp" "$2" || { rm -f "$_btmp"; echo "FAILED backup $2"; return 1; }
 }
 
 install_one() {
     src=$1; dst=$2; mode=$3; dir=${dst%/*}
     mkdir -p "$dir" || { echo "FAILED mkdir $dir"; return 1; }
     tmp=$dst.carplay-new.$$
-    cp -p "$src" "$tmp" && chmod "$mode" "$tmp" && activate "$tmp" "$dst" ||
+    cp -p "$src" "$tmp" && chmod "$mode" "$tmp" && activate "$tmp" "$dst" "$src" ||
         { rm -f "$tmp"; echo "FAILED install $dst"; return 1; }
 }
 
@@ -562,7 +565,7 @@ backup_si_stock() {
     _btmp=$SI_BIN.carplay-stock.tmp.$$
     rm -f "$_btmp"
     "$mp" -X heapsize=32M "$RES/stock_guard.py" --make-si-stock "$SI_BIN" "$_btmp" &&
-        chmod 755 "$_btmp" && made "$SI_BIN.carplay-stock" && mv -f "$_btmp" "$SI_BIN.carplay-stock" || {
+        chmod 755 "$_btmp" && sync && made "$SI_BIN.carplay-stock" && mv -f "$_btmp" "$SI_BIN.carplay-stock" || {
         rm -f "$_btmp"
         echo "FAILED backup $SI_BIN.carplay-stock"
         return 1
@@ -821,7 +824,7 @@ ncm_lua() {
 # which the uninstaller would then restore.
 backup_from() {
     _btmp=$2.carplay-stock.tmp.$$
-    cp "$1" "$_btmp" && chmod $(mode_for "$2") "$_btmp" && made "$2.carplay-stock" && mv -f "$_btmp" "$2.carplay-stock" ||
+    cp "$1" "$_btmp" && chmod $(mode_for "$2") "$_btmp" && sync && made "$2.carplay-stock" && mv -f "$_btmp" "$2.carplay-stock" ||
         { rm -f "$_btmp"; echo "FAILED backup $2"; return 1; }
 }
 patch_ncm() {
@@ -839,7 +842,7 @@ patch_ncm() {
         fi
         if same_text "$dest" "$RES/ncm/payload/$n"; then echo "  $dest already fenced"; continue; fi
         tmp=$dest.carplay-new.$$
-        cp "$RES/ncm/payload/$n" "$tmp" && chmod $(mode_for "$dest") "$tmp" && activate "$tmp" "$dest" ||
+        cp "$RES/ncm/payload/$n" "$tmp" && chmod $(mode_for "$dest") "$tmp" && activate "$tmp" "$dest" "$RES/ncm/payload/$n" ||
             { echo "FAILED install $dest"; rm -f "$tmp"; return 1; }
         echo "  $dest"
     done
@@ -1075,8 +1078,8 @@ install_mfi_pair() {
     mkdir -p "$MFI_DIR" && chmod 700 "$MFI_DIR" &&
         cp "$_src/certificate.p7b" "$_ctmp" && chmod 600 "$_ctmp" &&
         cp "$_src/identity.pk8" "$_ktmp" && chmod 600 "$_ktmp" &&
-        activate "$_ctmp" "$MFI_DIR/certificate.p7b" &&
-        activate "$_ktmp" "$MFI_DIR/identity.pk8" || {
+        activate "$_ctmp" "$MFI_DIR/certificate.p7b" "$_src/certificate.p7b" &&
+        activate "$_ktmp" "$MFI_DIR/identity.pk8" "$_src/identity.pk8" || {
         rm -f "$_ctmp" "$_ktmp"
         echo "FAILED import MFi identity from $_src"
         return 1
@@ -1156,8 +1159,9 @@ patch_wireless() {
             { rm -f "$ap_profile"; echo "  WARN wireless CarPlay skipped ($BOOT_SH lacks startup.sh anchor) - wired CarPlay active"; return 0; }
     fi
 
-    install_one "$ap_profile" "$AIRPLAY_PROFILE" 644; rc=$?; rm -f "$ap_profile"
-    [ "$rc" -eq 0 ] || return 1
+    chmod 644 "$ap_profile" && cp "$ap_profile" "$AIRPLAY_PROFILE.carplay-new" &&
+        activate "$AIRPLAY_PROFILE.carplay-new" "$AIRPLAY_PROFILE"; rc=$?; rm -f "$ap_profile"
+    [ "$rc" -eq 0 ] || { echo "FAILED install $AIRPLAY_PROFILE"; return 1; }
 
     # The backup of btstack marks a finished first install: note the pairing reset that install
     # owes before making it, or a power cut in between would lose the reset.
@@ -1376,6 +1380,16 @@ single_run || exit 1
 echo "Remounting app and system read-write..."
 mount -uw /mnt/app    2>/dev/null || true
 mount -uw /mnt/system 2>/dev/null || true
+
+if [ "$ACTION" = install ]; then
+    if [ ! -f "$RES/manifest.sha256" ]; then
+        echo "  WARN no manifest.sha256 on this card - its files are not verified"
+    elif find_mp; then
+        echo "Verifying the files on the card..."
+        "$mp" -X heapsize=8M "$RES/stage_check.py" card "$RES/manifest.sha256" "$D" ||
+            { echo "FAILED: the card is damaged or incomplete, copy mod/ again - nothing was changed"; exit 1; }
+    fi
+fi
 
 LIST=/tmp/carplay_files.$$
 list_payload "$ROOT" "$LIST" || exit 1
