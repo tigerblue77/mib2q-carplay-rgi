@@ -99,6 +99,28 @@ Limits:
 - Commands that the kit lacks come from the QNX SDK. `result.json` lists them under `commands_not_from_firmware`: the lab cannot show that the car has them.
 - The host tests cover the scripts, the comparison and the boot loop with a stand-in for QEMU. They do not replace a run with real firmware.
 
+## Power cuts
+
+```sh
+./lab.sh power-cuts --profile mu1316 --installer build/install_*.zip \
+  --uninstaller build/uninstall_*.zip --mib /path/to/unzipped-mib-card
+```
+
+It interrupts the install, the update and the uninstall in two ways:
+
+- **Kills** (`--kills`, 5 per phase): QEMU is killed at a random moment of the script. Completed writes stay on the disk.
+- **Replays** (`--replays`, 300 per phase): one full run is recorded write by write with QEMU's `blklogwrites`. The host then rebuilds disks as random cuts could leave them. Flushed writes are there. Each later write may be there, missing or half written, which also covers reordering.
+
+On every disk, [qnx6.py](qnx6.py) must read all volumes, and each app and system file must be whole, either as before or as after the script. A patched firmware file must still have its stock backup. After each kill, and for `--boots` replays per phase (3), the Audi menu must appear and the same script must then succeed when run again. Staging files that remain are reported.
+
+The seed is printed. `--seed` repeats the replays for the same recording and the kill delays, but a kill cannot hit the exact same guest instruction twice. A failing disk is kept for inspection.
+
+Limits:
+
+- If `result.json` shows 0 flushes, the guest driver sends none, and only the last 256 writes before a cut are treated as at risk. That number is a guess.
+- `carplay.env` is written twice by the installer, so its content is not checked on interrupted disks.
+- The disk is an emulated USB disk, not the unit's eMMC. Damage inside the flash chip itself is not covered.
+
 ## USB and vphone
 
 The default controller is OHCI, matching the driver in the menu kit. The same executable accepts `-M virt,mhi2q-ehci=on` for a receiver guest with an EHCI driver. It includes high-speed USB network descriptors and native polling on Darwin. The wired profile also enables the independent ChipIdea USB4 controller from the MHI2Q hardware emulator (W12 snapshot `5a32d180efca922990db7699e553cb89ed63a7c9`). It uses MMIO address `0x12530000` and IRQ 247. To check the device trees after building, run `python3 -m unittest tests.carplay_lab.mhi2q.test_engine` from the repository root.

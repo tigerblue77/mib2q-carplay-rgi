@@ -124,8 +124,18 @@ def _escape(path):
     return str(path).replace(",", ",,")
 
 
-def device_arguments(disk):
-    """QEMU arguments for the disk. Cache mode `writeback` keeps guest flushes visible."""
-    return ["-blockdev", f"driver=file,node-name=disk-file,filename={_escape(disk)}",
-            "-blockdev", "driver=raw,node-name=disk,file=disk-file",
-            "-device", "usb-storage,drive=disk,removable=off,serial=MHI2Q-LAB"]
+def device_arguments(disk, log=None):
+    """QEMU arguments for the disk. Cache mode `writeback` keeps guest flushes visible.
+
+    With `log`, an existing empty file, QEMU also records every write and flush in it
+    (writelog.py). The log's entry count is updated at each entry, so it is right after a kill.
+    """
+    nodes = ["-blockdev", f"driver=file,node-name=disk-file,filename={_escape(disk)}"]
+    if log is None:
+        nodes += ["-blockdev", "driver=raw,node-name=disk,file=disk-file"]
+    else:
+        nodes += ["-blockdev", f"driver=file,node-name=log-file,filename={_escape(log)}",
+                  "-blockdev", "driver=raw,node-name=log,file=log-file",
+                  "-blockdev", "driver=blklogwrites,node-name=disk,file=disk-file,log=log,"
+                               "log-super-update-interval=1"]
+    return [*nodes, "-device", "usb-storage,drive=disk,removable=off,serial=MHI2Q-LAB"]
