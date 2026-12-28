@@ -293,7 +293,7 @@ def common_arguments(ap):
     ap.add_argument("--timeout", type=int, default=900, help="host seconds per boot")
 
 
-def prepare(args, prefix, archives):
+def prepare(args, prefix, archives, extend_card=None):
     """Check the kits and build the first disk; return (lab, stock disk image, report header, env)."""
     engine = shutil.which(args.qemu or str(BINARY))
     if not engine or not Path(QEMU_IMG).is_file():
@@ -305,6 +305,8 @@ def prepare(args, prefix, archives):
     print(f"{profile.train} {prefix}: {directory}", flush=True)
     with tempfile.TemporaryDirectory(dir=directory) as tmp:
         build_card(tmp, args.mib, archives)
+        if extend_card:
+            extend_card(tmp)
         card = disk.card_image(directory / "card.img", tmp, str(QEMU_IMG))
     image = disk_guest.stock_disk(directory / "stock.img", kit, folder, card)
     card.unlink()

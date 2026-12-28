@@ -25,7 +25,7 @@ DRIVERS = {"devb-umass": "sbin", "devu-ehci.so": "lib/dll", "fs-dos.so": "lib/dl
 # them in its own boot images, which the lab does not have. Those missing from the kit come
 # from the SDK and are listed in the manifest: the lab cannot prove that the car has them.
 TOOLS = ("awk", "cat", "chmod", "cp", "cut", "find", "grep", "head", "ls", "mkdir", "mount", "mv",
-         "printf", "rm", "sed", "slay", "sleep", "sync", "tr", "uname", "wc")
+         "printf", "rm", "sed", "slay", "sleep", "sync", "tee", "tr", "uname", "wc")
 
 HMI_MOUNT = """/proc/boot/shmphys2 0xc0000000 {hmi} /hmi.img &
 waitfor /dev/shmem/hmi.img 20
@@ -52,6 +52,7 @@ procmgr_symlink /mnt/app/armle/sbin /sbin
 procmgr_symlink /mnt/system/etc /etc
 procmgr_symlink /mnt/persist/ramdisk /ramdisk
 procmgr_symlink /dev/shmem /tmp
+procmgr_symlink / /net/mmx
 """
 
 
