@@ -63,6 +63,7 @@ BT_BIN=/mnt/app/eso/bin/apps/btstack
 WIFI_SO=/mnt/app/armle/lib/dll/devnp-mrvl_wlan-sdiorm.so
 STOCK_TRAIN=/mnt/app/root/.carplay-stock-train
 STOCK_TMP=/tmp/
+JARS=/mnt/app/eso/hmi/lsd/jars
 APP_DIR=/mnt/app/
 ETC_DIR=/mnt/system/etc/
 . "$RES/stock_guard.sh" || exit 1
@@ -74,6 +75,7 @@ echo "Remounting app and system read-write..."
 mount -uw /mnt/app    2>/dev/null || true
 mount -uw /mnt/system 2>/dev/null || true
 clean_leftovers
+remove_java || { echo "FAILED (uninstall): could not remove the CarPlay Java"; exit 1; }
 
 # 0. roll back Wireless CarPlay autostart in rc.local + boot.sh before removing helpers.
 RCM=
