@@ -952,6 +952,16 @@ pub fn manual_peer_path() -> PathBuf {
 /// matching the exact `manual_connect` sequence number (`<seq> <key>`) so a
 /// stale file from an earlier tap can never misdirect a later manual connect.
 pub fn read_manual_connect_peer(path: &Path, expected_seq: u32) -> Option<String> {
+    read_manual_connect_key(path, expected_seq).filter(|key| valid_bt_peer_key(key))
+}
+
+/// Same file, when the user picked a wireless Android Auto phone. That is no
+/// request for CarPlay.
+pub fn read_manual_connect_aa_peer(path: &Path, expected_seq: u32) -> Option<String> {
+    read_manual_connect_key(path, expected_seq).filter(|key| key.starts_with("aa:"))
+}
+
+fn read_manual_connect_key(path: &Path, expected_seq: u32) -> Option<String> {
     let text = std::fs::read_to_string(path).ok()?;
     let line = text.lines().next()?.trim();
     let mut parts = line.split_whitespace();
@@ -961,7 +971,7 @@ pub fn read_manual_connect_peer(path: &Path, expected_seq: u32) -> Option<String
         return None;
     }
     let file_seq: u32 = seq_str.parse().ok()?;
-    (file_seq == expected_seq && valid_bt_peer_key(key)).then(|| key.to_string())
+    (file_seq == expected_seq).then(|| key.to_string())
 }
 
 /// Peers eligible for an explicit manual HMI connect tap. Respects global
@@ -1792,5 +1802,20 @@ mod tests {
             r.awaiting_media_tick(5, 108_000, true),
             ConnectRetryAction::RetryConnect(_)
         ));
+    }
+
+    #[test]
+    fn a_tap_on_an_android_phone_is_no_carplay_tap() {
+        let path = std::env::temp_dir().join(format!("manual-peer-aa-{}", std::process::id()));
+        let read = |line: &str, seq| {
+            std::fs::write(&path, line).unwrap();
+            (read_manual_connect_peer(&path, seq), read_manual_connect_aa_peer(&path, seq))
+        };
+        let (android, iphone) = ("aa:02:11:22:33:44:55", "bt:02:AA:BB:CC:DD:EE");
+        assert_eq!(read(&format!("4 {android}\n"), 4), (None, Some(android.into())));
+        assert_eq!(read(&format!("4 {android}\n"), 5), (None, None));
+        assert_eq!(read(&format!("4 {android} x\n"), 4), (None, None));
+        assert_eq!(read(&format!("6 {iphone}\n"), 6), (Some(iphone.into()), None));
+        let _ = std::fs::remove_file(&path);
     }
 }

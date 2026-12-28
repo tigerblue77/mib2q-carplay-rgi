@@ -433,3 +433,21 @@ to admit it under an `aa:` key, waits for the stock receiver `gal` to connect to
 - The bridge only runs with `CP_SI_CONTROL` set, because it cannot start `gal`
   by itself.
 - The firewall profiles in `wireless/firewall/` do not open port 5277.
+
+## Android Auto handshake
+
+`aa_handshake.rs` is the Bluetooth half. The `btstack` graft marks its frames
+with service 1 (see [BTSTACK_GRAFT.md](BTSTACK_GRAFT.md)). Over that link the
+daemon invites the phone, gives it the access point's name and key, and names
+port 5277.
+
+- The phone is invited when the access point and the HMI are up. A cable or a
+  CarPlay link cancels the invitation, and so does a running Android Auto
+  session, which a second invitation would end.
+- After `smartphone_integrator` refuses the phone, there is no automatic
+  invitation for 15 s (busy) or 30 s (denied). A tap in the menu overrides it.
+- Java can ask for a call by writing `<address> <time> <sequence>` to
+  `/tmp/aa_bt_probe`. A tap on an Android phone in the menu calls it too.
+- The graft has one RFCOMM slot. An Android Auto link that is idle for 15 s
+  gives it back, at once if the user picks an iPhone, and CarPlay dials wait
+  until then. An idle CarPlay link does not give way to Android Auto.
