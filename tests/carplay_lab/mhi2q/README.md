@@ -122,6 +122,17 @@ Limits:
 - `carplay.env` is written twice by the installer, so its content is not checked on interrupted disks.
 - The disk is an emulated USB disk, not the unit's eMMC. Damage inside the flash chip itself is not covered.
 
+## Rescue card
+
+```sh
+./lab.sh rescue-e2e --profile mu1316 --installer build/install_*.zip \
+  --uninstaller build/uninstall_*.zip --mib /path/to/unzipped-mib-card
+```
+
+It runs the [rescue card](../../../rescue_MoreIncredibleBash/README.md)'s own `stuff.sh` on a finished install whose JAR was damaged, then on installs killed at random moments (`--kills`, 3). The script must remove the CarPlay JARs, put the USB Lua back from its backup and change nothing else on app and system. The Audi menu must then appear, and a new install must succeed.
+
+What the lab cannot test is how the card gets to run: the red SWDL menu, `Swdlautorun.txt` and M.I.B.'s launcher live on the RCC, which is absent. `/net/mmx` is a link to `/` here and `on -f mmx` runs its command in place, so the guest run does not show which way reached the MMX. The host tests check each way alone. M.I.B.'s own tools at the end of `stuff.sh` are skipped.
+
 ## USB and vphone
 
 The default controller is OHCI, matching the driver in the menu kit. The same executable accepts `-M virt,mhi2q-ehci=on` for a receiver guest with an EHCI driver. It includes high-speed USB network descriptors and native polling on Darwin. The wired profile also enables the independent ChipIdea USB4 controller from the MHI2Q hardware emulator (W12 snapshot `5a32d180efca922990db7699e553cb89ed63a7c9`). It uses MMIO address `0x12530000` and IRQ 247. To check the device trees after building, run `python3 -m unittest tests.carplay_lab.mhi2q.test_engine` from the repository root.

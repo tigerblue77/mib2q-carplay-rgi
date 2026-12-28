@@ -18,7 +18,9 @@ from tests.carplay_lab.mhi2q.qnx6 import Volume  # noqa: E402
 HOOK = "/root/hooks/libcarplay_hook.so"
 JAR = "/eso/hmi/lsd/jars/carplay_hook.jar"
 CONFIG = "/etc/pf.conf"
-STOCK = {"app": {"/eso/bin/apps/dio_manager": b"dio"}, "system": {CONFIG: b"stock"}, "persist": {"/var/fw/db": b"1"}}
+# The volumes have no empty directory, so a stock JAR keeps the JAR directory after a removal.
+STOCK = {"app": {"/eso/bin/apps/dio_manager": b"dio", "/eso/hmi/lsd/jars/stock.jar": b"jar"},
+         "system": {CONFIG: b"stock"}, "persist": {"/var/fw/db": b"1"}}
 INSTALLED = {"app": {**STOCK["app"], HOOK: b"hook", JAR: b"jar"},
              "system": {CONFIG: b"patched", CONFIG + ".carplay-stock": b"stock"}}
 
@@ -48,6 +50,10 @@ def step(script, image):
         write(image, lambda name, _files: STOCK[name])
     elif "/mod/custom.sh install" in script:
         write(image, lambda name, _files: INSTALLED[name])
+    elif "rescue/stuff.sh" in script:
+        write(image, lambda _name, files: {p: c for p, c in files.items() if p != JAR})
+    elif "echo damaged" in script:
+        write(image, lambda _name, files: {p: b"damaged" if p == JAR else c for p, c in files.items()})
     else:
         raise SystemExit("unknown script")
 
