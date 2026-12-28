@@ -186,6 +186,10 @@ class Volume:
                 part = min(size - start, 1 << 20)
                 yield bytes(part) if offset is None else self._read(offset + start, part)
 
+    def data(self, runs):
+        """Return the bytes of a file yielded by walk()."""
+        return b"".join(self._chunks(runs))
+
     def _inode(self, number):
         if not 1 <= number <= self.super.inodes:
             raise Qnx6Error(f"inode {number} does not exist")
@@ -227,7 +231,7 @@ class Volume:
                     raise Qnx6Error(f"{path}: directory loop")
                 seen_dirs.add(number)
                 names = set()
-                for child, name in self._names(b"".join(self._chunks(runs)), path):
+                for child, name in self._names(self.data(runs), path):
                     if name in names:
                         raise Qnx6Error(f"{path}: duplicate entry {name}")
                     names.add(name)
@@ -239,7 +243,7 @@ class Volume:
     def read(self, path):
         for item, fields, runs in self.walk():
             if item == path and stat.S_ISREG(fields[7]):
-                return b"".join(self._chunks(runs))
+                return self.data(runs)
         raise FileNotFoundError(path)
 
     def snapshot(self, cache=None, dirty=()):
@@ -258,7 +262,7 @@ class Volume:
                 kind, size = "dir", 0
             elif stat.S_ISLNK(mode):
                 kind = "link"
-                content = b"".join(self._chunks(runs)).decode("utf-8", "surrogateescape")
+                content = self.data(runs).decode("utf-8", "surrogateescape")
             elif stat.S_ISREG(mode):
                 kind = "file"
                 touched = any(offset is not None and start < offset + length and offset < end

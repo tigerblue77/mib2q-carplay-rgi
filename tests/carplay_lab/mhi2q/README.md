@@ -72,7 +72,32 @@ The European profiles boot the ER app, HMI and system images. The boot image sti
 
 [qnx6.py](qnx6.py) reads these volumes on the host. It checks superblock checksums, block ranges and cross-linked blocks, picks the snapshot QNX would continue from, and returns the type, mode, owner, size and SHA-256 of every file. Its results on generated images match those of Linux's `qnx6` driver. It has not been compared with a stock image yet.
 
-`lab.sh build` now also builds `qemu-img`, which packs the card. No boot profile uses this disk yet.
+`lab.sh build` now also builds `qemu-img`, which packs the card.
+
+## Install, update and uninstall
+
+`install-e2e` runs the release's own `custom.sh` on that disk instead of injecting its files:
+
+```sh
+./lab.sh disk-prepare --profile mu1316 --bsp /path/to/mhi2q-qemu.zip   # once per kit
+./lab.sh install-e2e --profile mu1316 --installer build/install_*.zip \
+  --uninstaller build/uninstall_*.zip --mib /path/to/unzipped-mib-card [--previous old_install.zip]
+```
+
+It boots the same disk seven times: stock menu, install, menu, update, menu, uninstall, menu. A step passes when:
+
+- **menu:** the home menu labels are visible and the serial log has no fatal Java error. After an install, J9 also loads a class from the installed JAR and `dio_manager` loads the installed hook.
+- **install and update:** the script exits with 0, each `.carplay-stock` equals the stock file, the hook and JAR equal the release's, no staging file is left, and no firmware file changed without a backup.
+- **uninstall:** app and system have exactly the stock paths, with the same type, mode, owner, size and SHA-256. Directories left empty are reported, not failed. On persist, only the paths CarPlay owns are checked.
+
+QEMU is killed after each step, like the unit's reset. `result.json` holds the outcome.
+
+Limits:
+
+- The RCC is absent. The lab answers the installer's four EEPROM reads (firmware train, amplifier, USB coding, car) through its `E2P_*` variables.
+- `lsd.sh`, `rc.local`, the native `smartphone_integrator` and Wi-Fi are not started, so a patch that breaks only those is not seen.
+- Commands that the kit lacks come from the QNX SDK. `result.json` lists them under `commands_not_from_firmware`: the lab cannot show that the car has them.
+- The host tests cover the scripts, the comparison and the boot loop with a stand-in for QEMU. They do not replace a run with real firmware.
 
 ## USB and vphone
 
