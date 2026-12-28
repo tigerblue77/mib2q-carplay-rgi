@@ -2,7 +2,7 @@
 
 The stock Android Auto receiver (`gal` with `libautoreceiver.so`) stays in charge of the centre screen. `libaa_cluster_hook.so` adds a second display to it, so the phone can send its map to the Virtual Cockpit.
 
-The hook is started by `aa_startup.sh` (see [Start](#-start)). No package installs either of them yet. It has run on host tests only in this repository; the code it comes from is used in cars (see [Firmware porting](FIRMWARE_PORTING.md)).
+The hook is started by `aa_startup.sh` (see [Start](#-start)). The installer adds both only when asked ([Android Auto (optional)](../build-and-deploy/DEPLOY_AND_RELEASE.md#android-auto-optional)). It has run on host tests only in this repository; the code it comes from is used in cars (see [Firmware porting](FIRMWARE_PORTING.md)).
 
 ## 🗺️ What the hook does
 
@@ -36,7 +36,7 @@ The hook is a client of the renderer's video port, `127.0.0.1:19831`, with the s
 
 For the last case the wrapper creates `/tmp/aa_hook.pending` before it starts `gal`, and the hook removes it once it is loaded. If `gal` is stopped before that point for another reason, the unit also stays on stock until the next reboot.
 
-The wrapper must exist before the integrator refers to it: `smartphone_integrator` cannot start Android Auto if `exec` names a missing file. By hand:
+The wrapper must exist before the integrator refers to it: `smartphone_integrator` cannot start Android Auto if `exec` names a missing file. The installer keeps that order. By hand:
 
 1. Copy `aa_startup.sh`, `carplay_monitor.sh`, `carplay_processes.sh`, `carplay.env` and `libaa_cluster_hook.so` to `/mnt/app/root/hooks`, and make the first two executable.
 2. In `/mnt/system/etc/eso/production/smartphone_integrator.json`, compare the `gal` child with `deploy/smartphone_integrator/aa_child_stock.json`. If they are the same, replace it with `aa_child.json`. If not, keep a copy and change `exec` and `path` only.

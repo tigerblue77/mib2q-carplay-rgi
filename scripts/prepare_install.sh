@@ -53,6 +53,7 @@ if [ "$SKIP_BUILD" != "1" ]; then
   "$SCRIPT_DIR/build_java.sh"
   "$SCRIPT_DIR/build_renderers.sh"
   OUTDIR_REL=build/wireless "$SCRIPT_DIR/build_wireless.sh"
+  "$SCRIPT_DIR/build_aa_hook.sh"
 fi
 
 # A caller may supply a separately built hook, so check the artifacts selected
@@ -214,6 +215,12 @@ cp "$PROJECT_DIR/models/scene-masknet-v2/scene_masknet_v2.bin" "$HOOKS/"
 cp "$PROJECT_DIR/build/maneuver_render" "$PROJECT_DIR/build/altscreen_render" "$HOOKS/"
 cp "$PROJECT_DIR/maneuver_render/resources/flag_atlas.rgba" "$HOOKS/"
 cp "$SI/carplay.env" "$SI"/carplay_{startup,monitor,processes,cleanup,ncm_cleanup,boot_guard}.sh "$HOOKS/"
+# Android Auto stays outside root/: custom.sh installs it only when the owner asks for it.
+mkdir -p "$MOD/carplay/android_auto"
+for f in "$SI/aa_startup.sh" "$PROJECT_DIR/build/libaa_cluster_hook.so" "$PROJECT_DIR/build/libaa_wireless.so"; do
+  [ -f "$f" ] || { echo "error: missing Android Auto file: $f" >&2; exit 1; }
+  cp "$f" "$MOD/carplay/android_auto/"
+done
 # NCM fence: the installer replaces the scripts only over the exact stock copy and patches the two
 # command lines of the Lua in place (patch_ncm); the Lua pair is the uninstall copy and the test reference.
 NCM=$PROJECT_DIR/deploy/experimental/usb_replug_recovery/bundle_mu1316_p5087

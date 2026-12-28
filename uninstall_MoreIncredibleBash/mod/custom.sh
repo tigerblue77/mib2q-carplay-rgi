@@ -46,6 +46,10 @@ OWNED="/mnt/app/root/hooks/libcarplay_hook.so
 /mnt/app/root/hooks/pf_reload_wireless.sh
 /mnt/app/root/hooks/airplay210.profile
 /mnt/app/root/hooks/rc_local_manage.sh
+/mnt/app/root/hooks/libaa_cluster_hook.so
+/mnt/app/root/hooks/libaa_wireless.so
+/mnt/app/root/android_auto.on
+/mnt/app/root/aa_cluster.*
 /mnt/app/root/hooks/carplay_pf_dynamic.enabled
 /mnt/app/root/hooks/carplay_pf_watch
 /mnt/app/eso/hmi/lsd/jars/carplay_hook.jar
@@ -60,6 +64,8 @@ OWNED="/mnt/app/root/hooks/libcarplay_hook.so
 echo "custom.sh: CarPlay uninstall"
 RES=$D/carplay
 SI_BIN=/mnt/app/eso/bin/apps/smartphone_integrator
+CFG=/mnt/system/etc/eso/production/smartphone_integrator.json
+AA_WRAPPER=/mnt/app/root/hooks/aa_startup.sh
 BT_BIN=/mnt/app/eso/bin/apps/btstack
 WIFI_SO=/mnt/app/armle/lib/dll/devnp-mrvl_wlan-sdiorm.so
 STOCK_TRAIN=/mnt/app/root/.carplay-stock-train
@@ -77,6 +83,7 @@ mount -uw /mnt/app    2>/dev/null || true
 mount -uw /mnt/system 2>/dev/null || true
 clean_leftovers
 remove_java || { echo "FAILED (uninstall): could not remove the CarPlay Java"; exit 1; }
+clean_gal_backup
 /bin/sh "$D/carplay/carplay_boot_guard.sh" rollback /mnt/system/etc/boot/boot.sh ||
     echo "  WARN boot.sh keeps the safe mode line, which starts nothing"
 
@@ -144,6 +151,7 @@ fi
 # 2. remove the files we own (no stock backup for these) only when critical restores succeeded.
 if [ "$RESTORE_FAIL" = 0 ]; then
     rm -f "$STOCK_TRAIN"
+    names_wrapper "$CFG" || rm -f "$AA_WRAPPER"
     for f in $OWNED; do
         [ -e "$f" ] && rm -f "$f" && echo "  removed $f"
     done

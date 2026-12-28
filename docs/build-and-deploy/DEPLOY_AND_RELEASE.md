@@ -22,6 +22,7 @@ Run `scripts/prepare_install.sh` from the repository root to build the unified r
 | `binpatch.py` | Patches the unit’s own SI, BT stack, AirPlay receiver, audio driver (`deva` or `deva_512` + `acdb_512`), display manager and MCD where the respective checks pass. |
 | `wifi_runtime.py`, `wifi/runtime/` | Wi-Fi patcher, code/state payloads and manifest. The patcher checks the resident driver and io-pkt. |
 | `wireless/` | Wireless integration included in the release ZIP. The installer checks the unit’s firmware before activation. [Firmware compatibility](../wireless-carplay/README.md#firmware-compatibility) |
+| `android_auto/` | Android Auto start script and libraries, installed only on request. |
 | `carplay_child.json`, `ncm/` | SI child definition and USB reconnect resources. |
 
 ### Firmware and model identities
@@ -54,6 +55,21 @@ To install, run the M.I.B. custom-script entry with CarPlay disconnected. Its na
 Until 2026-09-24 the package shipped only `custom.sh`, so on a release-zip M.I.B. the entry printed "Nothing to do!" and nothing was installed. The package now also ships `mod/command.sh`, a three-line forwarder to `custom.sh` (a symlink is impossible: the SD card is FAT). The M.I.B. launcher also sources `/mod/command.sh` while it installs M.I.B. itself (`apps/launcher:114-117`); `$0` is then the launcher, so the forwarder does nothing. The install and uninstall folders carry the forwarder.
 
 The installer runs on MMX, remounts the target filesystems, and checks the payload list and firmware. It then works in two phases. **Prepare** writes every new file beside its destination as `<file>.carplay-staged`, while the unit keeps running the installed version; any failure here ends the install with nothing changed. `stage_check.py` then syncs, reads every prepared file back and compares its SHA-256 with the file on the card, or with the sum taken when the unit patched it. **Switch** then puts all of them in place with renames and removals only (`switch_over()`). The CarPlay jar is removed first and enabled as the very last step (`enable_java()`), so an interrupted install or uninstall boots the stock interface. Preparing needs free space for a second copy of the payload. The installer removes conflicting NavActiveIgnore jars, applies the stock component patches, records the audio capabilities and configures the SI child, NCM, firewall, DIO and language resources. A fresh wireless installation also requests clearing saved CarPlay and Bluetooth pairings by default, and both fresh installs and upgrades request enabling MMI Wi-Fi hotspot SSID visibility. [Installer](../../install_MoreIncredibleBash/mod/custom.sh)
+
+#### Android Auto (optional)
+
+The card carries the Android Auto files in `mod/carplay/android_auto/`, but the installer leaves them there unless you ask: put an empty file `android_auto.txt` next to `custom.sh` in `mod/`, then run the install. It then:
+
+- installs `aa_startup.sh`, `libaa_cluster_hook.so` and, when wireless CarPlay is installed too, `libaa_wireless.so`;
+- changes `exec` and `path` of the `gal` entry in `smartphone_integrator.json`, and nothing else in that entry;
+- opens TCP port 5277 to the head unit on the hotspot, with wireless CarPlay only;
+- creates `/mnt/app/root/android_auto.on`, so later installs keep Android Auto without the file on the card.
+
+These changes go through the same preparation, checks and switch as the rest. If the `gal` entry is not the known one, the installer warns, leaves Android Auto stock and installs CarPlay. The wireless setting in the CarPlay menu stays off until you turn it on.
+
+If Android Auto was installed by hand before, the installer and the uninstallers first put `gal` back in the backup of `smartphone_integrator.json`. If they cannot, they leave `aa_startup.sh` in place, because the integrator still names it.
+
+To go back, delete `/mnt/app/root/android_auto.on`: Android Auto is stock from its next start, and the next install takes the files, the entry and the port away. Both uninstallers remove everything, the `aa_cluster.*` switches included. `tests/test_install_android_auto.py` covers these cases.
 
 #### Safe mode after three failed boots
 

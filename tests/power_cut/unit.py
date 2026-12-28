@@ -32,6 +32,11 @@ SI_JSON = '''{
         "otgStackCleanupScript":"/etc/scripts/stopncm.sh",
     },
     "children":{
+        "gal":{
+            "exec":"gal",
+            "path":"@UNIT@/mnt/app/eso/bin/apps",
+            "envs":["LD_LIBRARY_PATH=/eso/lib"]
+        },
         "carplay":{
             "exec":"/eso/bin/apps/dio_manager"
         }
@@ -155,6 +160,9 @@ class Unit:
         for kind in ('stock', 'payload'):
             for name in ('startncm.sh', 'stopncm.sh', 'usblauncher_otg.lua'):
                 put(res / 'ncm' / kind / name, (NCM / kind / name).read_bytes())
+        put(res / 'android_auto/aa_startup.sh', self.shell_text(SI_DIR / 'aa_startup.sh'))
+        for name in ('libaa_cluster_hook.so', 'libaa_wireless.so'):
+            put(res / 'android_auto' / name, ('%s %s ' % (version, name)).encode() * 40)
         wireless = res / 'wireless'
         put(wireless / 'manifest.json', b'{}')
         put(wireless / 'si_startup', SI_STARTUP + version.encode(), 0o755)

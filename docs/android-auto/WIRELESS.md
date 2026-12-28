@@ -17,7 +17,7 @@ It is off by default, and a cable session never goes through any of it.
 
 `aa_startup.sh` preloads the library only when `AA_WIRELESS_MODE=1` is in its environment. Without that variable each function calls the real one in `libusbdi.so.2`. `AA_WIRELESS_PORT` changes the port. The log is `/tmp/aa_wireless_usb.log`.
 
-Nothing in this repository sets `AA_WIRELESS_MODE` or listens on port 19822 yet.
+`smartphone_integrator`'s adapter sets `AA_WIRELESS_MODE`, and the wireless daemon listens on port 19822.
 
 ## 🧪 Tests
 

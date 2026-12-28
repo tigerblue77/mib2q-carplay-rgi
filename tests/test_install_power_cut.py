@@ -44,9 +44,14 @@ class Runner:
         self.unit.cards('old')
         self.unit.cards('new')
 
-    def run(self, card, action='install', cuts=False, amp_512=True):
+    def run(self, card, action='install', cuts=False, amp_512=True, android_auto=False):
         """Run one card script on the unit as it is; return the recorded cut points."""
         u = self.unit
+        wish = u.base / 'card' / card / 'android_auto.txt'
+        if android_auto:
+            wish.touch()
+        elif wish.exists():
+            wish.unlink()
         marker = u.base / AMP_512
         shutil.rmtree(u.base / 'net', ignore_errors=True)
         marker.parent.mkdir(parents=True)
@@ -111,6 +116,13 @@ def check_java(state, whole):
             return {p: v for p, v in live(s).items() if not p.endswith(('/rc.local', '/boot.sh'))}
         if rest(state) not in [rest(s) for s in whole]:
             raise Failure('the CarPlay jar is live in a mixed installation')
+
+
+def check_android_auto(state):
+    """The integrator never names a start script that is not there."""
+    names = b'aa_startup.sh' in state['system/etc/eso/production/smartphone_integrator.json'][1]
+    if names and not state.get(unit.HOOKS + 'aa_startup.sh', (0, b''))[1]:
+        raise Failure('Android Auto cannot start: aa_startup.sh is missing')
 
 
 def live(state):
@@ -212,14 +224,32 @@ def drive(workers, args):
     for card, action in (('uninstall', 'install'), ('new', 'uninstall')):
         compare(end(installed, card, action), stock, 'uninstall by the %s card' % card)
 
+    with_aa = end(stock, 'new', android_auto=True)
+    aa_mark = 'app/root/android_auto.on'
+    if aa_mark in installed or aa_mark not in with_aa:
+        raise Failure('Android Auto is not installed exactly when it is asked for')
+    aa_off = {p: v for p, v in with_aa.items() if p != aa_mark}
+    compare(end(with_aa, 'new'), with_aa, 'a later install loses Android Auto')
+    compare(end(aa_off, 'new'), installed, 'an install after Android Auto was turned off')
+    for card, action in (('uninstall', 'install'), ('new', 'uninstall')):
+        compare(end(with_aa, card, action), stock, 'uninstall of Android Auto by the %s card' % card)
+
+    # Installed by hand earlier: the wrapper is named, there is no backup.
+    by_hand = dict(stock)
+    for path in ('system/etc/eso/production/smartphone_integrator.json', unit.HOOKS + 'aa_startup.sh'):
+        by_hand[path] = with_aa[path]
+    by_hand['system/etc/eso/production/smartphone_integrator.json'] = (0o644, unit.SI_JSON.encode().replace(
+        b'"exec":"gal"', b'"exec":"aa_startup.sh"').replace(b'/mnt/app/eso/bin/apps"', b'/mnt/app/root/hooks"'))
+
     check_abort(first, stock, 'install')
+    check_abort(first, by_hand, 'install over Android Auto by hand')
     check_abort(first, older, 'upgrade')
     check_bad_card(first, stock)
 
     # Complete contents a live file may have: before and after each run, the payload template of
     # carplay.env, and the wired smartphone_integrator that is live until the wireless one is.
     complete = {}
-    states = [stock, installed, older, wired_amp]
+    states = [stock, installed, older, wired_amp, with_aa, by_hand]
     for version in ('old', 'new'):
         states.append({p[4:]: (0, d) for p, d in unit.payload_files(version).items()})
     states.append({'app/eso/bin/apps/smartphone_integrator':
@@ -230,13 +260,20 @@ def drive(workers, args):
             if not path.endswith('.carplay-stock'):
                 complete.setdefault(path, set()).add(value[1])
 
-    # name: start, card and action, amplifier flashed for 5.1.2, which cut points
+    # name: start, card and action, amplifier flashed for 5.1.2, which cut points; with Android Auto
+    # only the steps it adds or changes, the others are those of an upgrade
+    aa_steps = r'aa_|android_auto|smartphone_integrator\.json|pf\.'
     scenarios = {
         'install': (stock, ('new', 'install'), True, ''),
         'upgrade': (older, ('new', 'install'), True, ''),
         # the same steps as the upgrade except for the two audio files
         'upgrade back to 5.1': (older, ('new', 'install'), False, 'deva-ctrl|Speaker_cal'),
+        'Android Auto on': (installed, ('new', 'install'), True, aa_steps),
+        'Android Auto off': (aa_off, ('new', 'install'), True, aa_steps),
+        'Android Auto by hand': (by_hand, ('new', 'install'), True, aa_steps),
         'uninstall': (installed, ('uninstall', 'install'), True, ''),
+        'uninstall Android Auto by hand': (by_hand, ('uninstall', 'install'), True, aa_steps),
+        'uninstall with Android Auto': (with_aa, ('uninstall', 'install'), True, aa_steps),
         'uninstall from the install card': (installed, ('new', 'uninstall'), True, ''),
     }
     jobs, total = queue.Queue(), 0
@@ -245,7 +282,8 @@ def drive(workers, args):
             continue
         first.unit.write(start)
         seen = set()
-        cuts = first.run(*run, cuts=True, amp_512=amp_512)
+        wish = name == 'Android Auto on'
+        cuts = first.run(*run, cuts=True, amp_512=amp_512, android_auto=wish)
         if run == ('new', 'install'):
             check_switch(name, cuts, first.unit.read())
         lost = [(what + ' (unsynced data lost)', {p: (v[0], b'') if p in unsaved else v for p, v in state.items()})
@@ -272,12 +310,15 @@ def drive(workers, args):
                 try:
                     if check == 'live':
                         check_live(state, stock, complete)
-                        check_java(state, (installed, older, wired_amp))
+                        check_java(state, (installed, older, wired_amp, with_aa, aa_off))
+                        check_android_auto(state)
                         continue
                     runner.unit.write(state)
                     if check == 'again':
-                        runner.run('new', amp_512=amp_512)
-                        compare(runner.unit.read(), installed if amp_512 else wired_amp, 'after installing again')
+                        wish = name == 'Android Auto on' or aa_mark in state
+                        runner.run('new', amp_512=amp_512, android_auto=wish)
+                        want = with_aa if wish else installed if amp_512 else wired_amp
+                        compare(runner.unit.read(), want, 'after installing again')
                     else:
                         runner.run('uninstall')
                         compare(runner.unit.read(), stock, 'after uninstalling')

@@ -6,7 +6,7 @@
 # Output, for LD_PRELOAD into the stock gal process:
 #   build/libaa_cluster_hook.so   cluster display (aa_hook/)
 #   build/libaa_wireless.so       wireless sessions (aa_wireless/)
-# No other script calls this one and no installer ships its output.
+# prepare_install.sh puts both on the install card.
 # Same image as the other native builds (scripts/qnx_toolchain.sh).
 set -e
 

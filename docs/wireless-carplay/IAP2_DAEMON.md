@@ -432,7 +432,8 @@ to admit it under an `aa:` key, waits for the stock receiver `gal` to connect to
   `smartphone_integrator` refuses it. A wired session always wins.
 - The bridge only runs with `CP_SI_CONTROL` set, because it cannot start `gal`
   by itself.
-- The firewall profiles in `wireless/firewall/` do not open port 5277.
+- The installer opens port 5277 when Android Auto is installed. The offline profiles in
+  `wireless/firewall/` do not.
 
 ## Android Auto handshake
 

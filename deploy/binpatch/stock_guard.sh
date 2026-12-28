@@ -47,6 +47,39 @@ remove_java() {
           "$JARS/carplay_hook.jar.carplay-safe" "$JARS/carplay_hook_cn.jar.carplay-safe" && sync
 }
 
+# aa_child on|off: the gal entry of smartphone_integrator.json (stdin to stdout) starts our wrapper
+# or gal. The rest of the unit's own entry stays as it is; an entry that is neither one fails.
+aa_child() {
+    awk -v on="$1" '
+        BEGIN {
+            run["on"] = "aa_startup.sh"; dir["on"] = "/mnt/app/root/hooks"
+            run["off"] = "gal";          dir["off"] = "/mnt/app/eso/bin/apps"
+            from = on == "on" ? "off" : "on"
+        }
+        { c = $0; gsub(/[ \t\r]/, "", c); comma = c ~ /,$/ ? "," : ""; v = c; sub(/\/?",?$/, "", v) }
+        !state && c == "\"gal\":{" { state = 1; found++; print; next }
+        state == 1 && v == "\"exec\":\"" run[from] { sub(/:.*/, ":\"" run[on] "\"" comma); execs++ }
+        state == 1 && (v == "\"path\":\"" dir[from] || from == "off" && v == "\"path\":\"/eso/bin/apps") {
+            sub(/:.*/, ":\"" dir[on] "\"" comma); paths++ }
+        state == 1 && /}/ { state = 2 }
+        { print }
+        END { exit !(state == 2 && found == 1 && execs == 1 && paths == 1) }
+    '
+}
+
+names_wrapper() { grep -q 'aa_startup\.sh' "$1" 2>/dev/null; }
+
+# Android Auto may have been installed by hand, so that the integrator file or its backup names our
+# wrapper. Make the backup start gal: installs build on it and uninstalls restore it.
+clean_gal_backup() {
+    _g=$CFG; [ ! -f "$CFG.carplay-stock" ] || _g=$CFG.carplay-stock
+    names_wrapper "$_g" || return 0
+    _gt=$CFG.carplay-stock.tmp.$$
+    aa_child off < "$_g" > "$_gt" && chmod 644 "$_gt" && sync && mv -f "$_gt" "$CFG.carplay-stock" && return 0
+    rm -f "$_gt"
+    echo "  WARN unknown Android Auto entry in $_g - $AA_WRAPPER stays installed"
+}
+
 # ---- E2P / firmware / foreign-mod gates --------------------------------------
 e2p_bytes() {
     out=$STOCK_TMP/carplay_e2p.$$

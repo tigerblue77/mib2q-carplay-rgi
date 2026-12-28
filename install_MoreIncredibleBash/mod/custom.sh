@@ -62,6 +62,11 @@ WIRELESS_PAIRING_DIR=$WIRELESS_DIR/pairing
 WIRELESS_ENV=$WIRELESS_DIR/wireless_carplay.env
 AIRPLAY_PROFILE=/mnt/app/root/hooks/airplay210.profile
 MFI_DIR=/mnt/app/root/hooks/mfi
+AA_HOOKS="/mnt/app/root/hooks/libaa_cluster_hook.so /mnt/app/root/hooks/libaa_wireless.so"
+AA_WRAPPER=/mnt/app/root/hooks/aa_startup.sh
+AA_ON=/mnt/app/root/android_auto.on
+AA_BT_ON=$WIRELESS_DIR/aa_wireless.on
+AA_ACTIVE=0
 WIRELESS_ACTIVE=0
 
 OLD_FW_MARK=/tmp/carplay_unverified_fw_ok
@@ -774,6 +779,40 @@ patch_mcd_conf() {
     commit_patched "$tmp" "$MCD_CONF" 644 && echo "  $MCD_CONF (detector priority 11,10 -> 11,3)"
 }
 
+# ---- Android Auto (optional): only on a unit whose owner asked for it ---------
+# android_auto.txt next to this script turns it on; the marker on the unit keeps it on for
+# later installs. Without either, the unit gets nothing of it and starts the stock receiver.
+prepare_android_auto() {
+    AA_ACTIVE=0
+    [ -e "$CFG.carplay-stock" ] || made "$CFG.carplay-stock"
+    clean_gal_backup
+    [ -e "$D/android_auto" ] || [ -e "$D/android_auto.txt" ] || [ -e "$AA_ON" ] || return 0
+    [ -d "$RES/android_auto" ] || { echo "  WARN no Android Auto files on this card - Android Auto stays stock"; return 0; }
+    [ -f "$CFG" ] && aa_child on < "$(stock_text_src "$CFG")" > /dev/null ||
+        { echo "  WARN unknown gal entry in $CFG - Android Auto stays stock"; return 0; }
+    for dest in "$AA_WRAPPER" $AA_HOOKS; do
+        case $dest in */libaa_wireless.so) [ "$WIRELESS_ACTIVE" = 1 ] || continue ;; esac
+        install_one "$RES/android_auto/${dest##*/}" "$dest" 755 || return 1
+    done
+    echo "Remove this file to start the stock Android Auto." > "$AA_ON.carplay-new.$$" &&
+        activate "$AA_ON.carplay-new.$$" "$AA_ON" || { echo "FAILED install $AA_ON"; return 1; }
+    AA_ACTIVE=1
+    echo "  Android Auto prepared (wireless=$WIRELESS_ACTIVE)"
+}
+
+# After patch_json: the integrator must never name a file that is gone.
+clean_android_auto() {
+    for f in $AA_HOOKS "$AA_ON" "$AA_BT_ON"; do
+        case $AA_ACTIVE$f in
+            0*) ;;
+            *aa_wireless*) [ "$WIRELESS_ACTIVE" = 0 ] || continue ;;
+            *) continue ;;
+        esac
+        [ ! -e "$f" ] || remove "$f"
+    done
+    [ "$AA_ACTIVE" = 1 ] || [ ! -e "$AA_WRAPPER" ] || names_wrapper "$(current "$CFG")" || remove "$AA_WRAPPER"
+}
+
 patch_json() {
     FRAG=$RES/carplay_child.json
     [ -f "$CFG" ]  || { echo "  WARN no SI config at $CFG - skipping json"; return 0; }
@@ -806,6 +845,10 @@ patch_json() {
     [ "$hits" = 1 ] && [ "$state" = copy ] || { echo "  WARN expected one carplay child (hits=$hits)"; rm -f "$tmp"; return 1; }
     o=$(grep -c '"exec"' "$src_in"); n=$(grep -c '"exec"' "$tmp")
     [ "$o" = "$n" ] || { echo "  WARN SI child count changed ($o->$n)"; rm -f "$tmp"; return 1; }
+    if [ "${AA_ACTIVE:-0}" = 1 ]; then
+        aa_child on < "$tmp" > "$tmp.aa" && mv -f "$tmp.aa" "$tmp" ||
+            { echo "FAILED Android Auto entry in $CFG"; rm -f "$tmp" "$tmp.aa"; return 1; }
+    fi
     if same_text "$tmp" "$CFG"; then
         rm -f "$tmp"; echo "  SI json already up to date"; return 0
     fi
@@ -925,8 +968,10 @@ pass in quick on $wlan_if proto udp from any to ($wlan_if) port { 5001, 5020, 53
 pass out quick on $wlan_if inet proto udp from any to 224.0.0.251 port 5353 allow-opts queue(control_out, control_ack)
 pass out quick on $wlan_if inet6 proto udp from any to FF02::FB port 5353 allow-opts queue(control_out, control_ack)
 pass out quick on $wlan_if proto tcp from ($wlan_if) to any port { 5000:5001, 5010, 6000:6001, 6032, 6200, 7000:7001 } keep state allow-opts queue(control_out, control_ack)
-
 PFWLAN
+                [ "${AA_ACTIVE:-0}" = 0 ] ||
+                    echo 'pass in quick on $wlan_if proto tcp from any to ($wlan_if) port 5277 keep state allow-opts queue(video_out, video_ack)' >> "$tmp"
+                echo >> "$tmp"
             fi
             printf '%s\n' "$line" >> "$tmp"
         done < "$src_in"
@@ -1564,7 +1609,7 @@ EOF
         FRESH_WIRELESS=1
     fi
     for step in patch_si patch_airplay_decoder patch_deva gate_audio patch_displaymanager patch_wifi patch_mcd \
-                patch_mcd_conf patch_wireless patch_json patch_ncm patch_pf patch_dio; do
+                patch_mcd_conf patch_wireless prepare_android_auto patch_json clean_android_auto patch_ncm patch_pf patch_dio; do
         $step || abort_install
     done
     patch_lang
@@ -1630,6 +1675,7 @@ uninstall)
     check_stock || { rm -f "$LIST"; exit 1; }
     clean_leftovers
     remove_java || { echo "FAILED (uninstall): could not remove the CarPlay Java"; rm -f "$LIST"; exit 1; }
+    clean_gal_backup
     /bin/sh "$BOOT_GUARD" rollback "$BOOT_SH" || echo "  WARN boot.sh keeps the safe mode line, which starts nothing"
     RESTORE_FAIL=0
     # Restore stock SI first before uninstall_wireless removes $SI_WIRELESS_DIR.
@@ -1649,7 +1695,8 @@ uninstall)
     fi
     if [ "$RESTORE_FAIL" = 0 ]; then
         uninstall_wireless
-        rm -f "$STOCK_TRAIN"
+        names_wrapper "$CFG" || rm -f "$AA_WRAPPER"
+        rm -f "$STOCK_TRAIN" $AA_HOOKS "$AA_ON" /mnt/app/root/aa_cluster.*
         rm -f /mnt/app/root/hooks/carplay_pf_dynamic.enabled /mnt/app/root/hooks/carplay_pf_watch \
               /mnt/app/eso/hmi/lsd/images/carplay_dolby_atmos.png \
               /mnt/app/eso/hmi/lsd/images/carplay_badge_20.png \
