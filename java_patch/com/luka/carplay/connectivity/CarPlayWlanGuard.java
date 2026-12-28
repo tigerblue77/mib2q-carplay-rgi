@@ -304,7 +304,7 @@ public final class CarPlayWlanGuard {
      *  Side-effect free. */
     public static boolean isSsidHiddenWarningActive() {
         if (!CarPlaySettingsUi.isWirelessCarPlayLoaded()) return false;
-        if (!CarPlaySettingsUi.isWirelessCarPlayEnabled()) return false;
+        if (!CarPlaySettingsUi.isWirelessProjectionEnabled()) return false;
         if (!isWirelessInstalled(nowMs(), false)) return false;
         synchronized (LOCK) {
             return isSsidHiddenWarningLocked(nowMs());
@@ -316,7 +316,7 @@ public final class CarPlayWlanGuard {
      *  visibility recovery can never be swallowed by a stale latch. */
     static boolean sampleSsidHiddenWarningForUi() {
         boolean eligible = CarPlaySettingsUi.isWirelessCarPlayLoaded()
-            && CarPlaySettingsUi.isWirelessCarPlayEnabled()
+            && CarPlaySettingsUi.isWirelessProjectionEnabled()
             && isWirelessInstalled(nowMs(), false);
         synchronized (LOCK) {
             boolean active = eligible && isSsidHiddenWarningLocked(nowMs());
@@ -413,7 +413,7 @@ public final class CarPlayWlanGuard {
      *  hidden-SSID warning suppressed by an active wake/ClampS power hold. */
     private static void reconcileDeferredTimerLocked(long now) {
         if (activeDsi == null || powerStandby || CarPlaySettingsUi.isPowerStandby()
-                || !CarPlaySettingsUi.isWirelessCarPlayEnabled()) {
+                || !CarPlaySettingsUi.isWirelessProjectionEnabled()) {
             cancelRetryLocked();
             return;
         }
@@ -458,7 +458,7 @@ public final class CarPlayWlanGuard {
      *  turning Wi-Fi OFF or hiding the hotspot SSID. */
     public static boolean isWlanLockActive() {
         if (!CarPlaySettingsUi.isWirelessCarPlayLoaded()) return false;
-        if (!CarPlaySettingsUi.isWirelessCarPlayEnabled()) return false;
+        if (!CarPlaySettingsUi.isWirelessProjectionEnabled()) return false;
         if (!isWirelessInstalled(nowMs(), false)) return false;
         synchronized (LOCK) {
             if (wlanEnabledSeen && !wlanEnabled) return false;
@@ -604,7 +604,7 @@ public final class CarPlayWlanGuard {
         long now;
         synchronized (LOCK) {
             now = nowMs();
-            enabled = CarPlaySettingsUi.isWirelessCarPlayEnabled();
+            enabled = CarPlaySettingsUi.isWirelessProjectionEnabled();
             installedCheckedAtMs = Long.MIN_VALUE;
             resetGatesLocked();
             settleSinceMs = Long.MIN_VALUE;
@@ -1006,7 +1006,7 @@ public final class CarPlayWlanGuard {
 
     private static void evaluateAndDispatch() {
         if (!CarPlaySettingsUi.isWirelessCarPlayLoaded()
-                || !CarPlaySettingsUi.isWirelessCarPlayEnabled()) {
+                || !CarPlaySettingsUi.isWirelessProjectionEnabled()) {
             synchronized (LOCK) { cancelRetryLocked(); }
             return;
         }
@@ -1040,7 +1040,7 @@ public final class CarPlayWlanGuard {
                 cancelRetryLocked();
             }
             if (activeDsi == null || powerStandby || CarPlaySettingsUi.isPowerStandby()
-                    || !CarPlaySettingsUi.isWirelessCarPlayEnabled()) {
+                    || !CarPlaySettingsUi.isWirelessProjectionEnabled()) {
                 cancelRetryLocked();
                 warnChanged = consumeSsidWarningChangeLocked(now);
             } else if (isPausedLocked()) {
@@ -1081,7 +1081,7 @@ public final class CarPlayWlanGuard {
                 }
             }
             if (activeDsi == null || powerStandby || CarPlaySettingsUi.isPowerStandby()
-                    || isPausedLocked() || !CarPlaySettingsUi.isWirelessCarPlayEnabled()
+                    || isPausedLocked() || !CarPlaySettingsUi.isWirelessProjectionEnabled()
                     || ((!wlanEnabledSeen || !startupStateSeen)
                         && remainingWindowMs(attachedAtMs, now, INITIAL_SNAPSHOT_GRACE_MS) > 0L)
                     || inFlightKind != CMD_NONE) {
@@ -1282,7 +1282,7 @@ public final class CarPlayWlanGuard {
                 && inFlightKind == cmd && inFlightId == myFlightId
                 && stateRevision == snapRev
                 && !standbyNow && !isPausedLocked()
-                && CarPlaySettingsUi.isWirelessCarPlayEnabled());
+                && CarPlaySettingsUi.isWirelessProjectionEnabled());
             if (!stillValid && activeDsi == targetDsi && activeListener == targetListener
                     && inFlightKind == cmd && inFlightId == myFlightId) {
                 CmdGate g = gateForLocked(cmd);
@@ -1290,7 +1290,7 @@ public final class CarPlayWlanGuard {
                 inFlightKind = CMD_NONE;
                 inFlightId = 0L;
                 inFlightSinceMs = Long.MIN_VALUE;
-                if (standbyNow || isPausedLocked() || !CarPlaySettingsUi.isWirelessCarPlayEnabled()) {
+                if (standbyNow || isPausedLocked() || !CarPlaySettingsUi.isWirelessProjectionEnabled()) {
                     reconcileDeferredTimerLocked(revalNow);
                 } else if (anyOtherKindNeededLocked(CMD_NONE)) {
                     rollbackReeval = true;
@@ -1564,7 +1564,7 @@ public final class CarPlayWlanGuard {
                         shouldEval = (inFlightKind == CMD_NONE
                             && !powerStandby && !CarPlaySettingsUi.isPowerStandby()
                             && !isPausedLocked()
-                            && CarPlaySettingsUi.isWirelessCarPlayEnabled()
+                            && CarPlaySettingsUi.isWirelessProjectionEnabled()
                             && anyOtherKindNeededLocked(CMD_PROFILE));
                     } else {
                         boolean becameHidden = (cachedProfile == null || cachedProfile.sSIDBroadcast)

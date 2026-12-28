@@ -33,6 +33,7 @@ interoperability and research, and the project license does not relicense them.
 | `wireless/daemon/vendor/` | `iap2-link` and `iap2-csm` from LIVI by f-io (GPL-3.0-or-later), unchanged; see [provenance](docs/wireless-carplay/IAP2_VENDOR_PROVENANCE.md) |
 | `aa_hook/`, `deploy/smartphone_integrator/aa_startup.sh`, `scripts/aa_receiver_profile.py`, `tests/aa_*_test.c` | Android Auto cluster hook by wasimlhr ([mib2q-android-auto-cluster](https://github.com/wasimlhr/mib2q-android-auto-cluster)) and Kamil Gurgul ([mib2q-carplay](https://github.com/kamgurgul/mib2q-carplay)), after the video sink injection of OneB1t and chopinwong01 (mhi2-android-auto-video-vc); GPL-3.0 |
 | `aa_wireless/`, `scripts/test_aa_wireless.sh`, `tests/aa_wireless_test.c` | Wireless Android Auto by Kamil Gurgul ([mib2q-carplay](https://github.com/kamgurgul/mib2q-carplay)); GPL-3.0 |
+| Android Auto (GAL) parts of `wireless/si/` and `wireless/daemon/` | Kamil Gurgul ([mib2q-carplay](https://github.com/kamgurgul/mib2q-carplay)); GPL-3.0 |
 | `tests/carplay_lab/fixtures/diplay_mfi/` | MFi identity from the public DiPlay 0.2.16 release, not relicensed; see its README |
 | `tests/carplay_lab/legacy_ios/fixtures/ticket.shsh2` | Public restore ticket used as a lab fixture |
 | `docs/sources/papers/`, `docs/sources/*.xlsx` | Papers, manuals and data sheets of their authors and publishers (Analog Devices and others) |

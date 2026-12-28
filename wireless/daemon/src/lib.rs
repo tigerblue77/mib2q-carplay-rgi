@@ -2,6 +2,10 @@
 //! This crate is an offline prototype; authentication and CarPlay control follow.
 
 mod bt_reconnect;
+#[cfg(unix)]
+pub mod aa_bridge;
+pub mod aa_handshake;
+pub mod aa_state;
 pub mod carplay_control;
 pub mod control;
 mod device_name;
@@ -37,6 +41,9 @@ pub const HEADER_LEN: usize = 8;
 pub const TYPE_CONNECTED: u8 = 1;
 pub const TYPE_DATA: u8 = 2;
 pub const TYPE_DISCONNECTED: u8 = 3;
+/// Byte 1 of a frame: the application its RFCOMM link belongs to.
+pub const SERVICE_CARPLAY: u8 = 0;
+pub const SERVICE_ANDROID_AUTO: u8 = 1;
 const TYPE_CONNECT_REQUEST: u8 = 4;
 const TYPE_CONNECT_CANCEL: u8 = 5;
 const TYPE_CONNECT_READY: u8 = 6;
@@ -54,6 +61,10 @@ pub struct BridgeFrame {
 
 impl BridgeFrame {
     pub fn encode(&self) -> io::Result<Vec<u8>> {
+        self.encode_for(SERVICE_CARPLAY)
+    }
+
+    pub fn encode_for(&self, service: u8) -> io::Result<Vec<u8>> {
         if !valid_bridge_frame(self.kind, self.data.len(), self.generation) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -62,7 +73,7 @@ impl BridgeFrame {
         }
         let mut out = Vec::with_capacity(HEADER_LEN + self.data.len());
         out.push(self.kind);
-        out.push(0);
+        out.push(service);
         out.extend_from_slice(&(self.data.len() as u16).to_le_bytes());
         out.extend_from_slice(&self.generation.to_le_bytes());
         out.extend_from_slice(&self.data);
@@ -89,7 +100,22 @@ pub struct FrameDecoder {
 }
 
 impl FrameDecoder {
+    /// Frames of a CarPlay-only peer.
     pub fn feed(&mut self, bytes: &[u8]) -> io::Result<Vec<BridgeFrame>> {
+        self.feed_any(bytes)?
+            .into_iter()
+            .map(|(service, frame)| match service {
+                SERVICE_CARPLAY => Ok(frame),
+                _ => Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "malformed bridge frame",
+                )),
+            })
+            .collect()
+    }
+
+    /// Frames with the service they belong to.
+    pub fn feed_any(&mut self, bytes: &[u8]) -> io::Result<Vec<(u8, BridgeFrame)>> {
         if self.buffered.len().saturating_add(bytes.len()) > MAX_DECODER_BUFFER {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -102,10 +128,10 @@ impl FrameDecoder {
         while self.buffered.len() - offset >= HEADER_LEN {
             let head = &self.buffered[offset..];
             let kind = head[0];
-            let reserved = head[1];
+            let service = head[1];
             let length = u16::from_le_bytes([head[2], head[3]]) as usize;
             let generation = u32::from_le_bytes([head[4], head[5], head[6], head[7]]);
-            if reserved != 0 || !valid_bridge_frame(kind, length, generation) {
+            if service > SERVICE_ANDROID_AUTO || !valid_bridge_frame(kind, length, generation) {
                 self.buffered.clear();
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
@@ -115,11 +141,12 @@ impl FrameDecoder {
             if head.len() < HEADER_LEN + length {
                 break;
             }
-            frames.push(BridgeFrame {
+            let frame = BridgeFrame {
                 kind,
                 generation,
                 data: head[HEADER_LEN..HEADER_LEN + length].to_vec(),
-            });
+            };
+            frames.push((service, frame));
             offset += HEADER_LEN + length;
         }
         if offset > 0 {
@@ -1773,6 +1800,17 @@ fn rfcomm_disconnect_due(sent: Option<(u32, u64)>, generation: u32, now_ms: u64)
     }
 }
 
+/// Sends what the Android Auto side has queued for the graft.
+fn send_android_auto(
+    stream: &mut impl Write,
+    frames: impl IntoIterator<Item = BridgeFrame>,
+) -> io::Result<()> {
+    for frame in frames {
+        stream.write_all(&frame.encode_for(SERVICE_ANDROID_AUTO)?)?;
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn serve_stream_inner<
     S: Read + Write,
@@ -1835,6 +1873,9 @@ fn serve_stream_inner<
     while receiver.try_manual_connect().is_some() {}
     while receiver.try_wake() {}
     receiver.begin_stream_session()?;
+    let aa_state = receiver.android_auto();
+    let mut android_auto = aa_handshake::Handshake::new(receiver.android_auto());
+    let mut aa_had_slot = false;
     let mut buf = [0u8; 4096];
     loop {
         match stream.read(&mut buf) {
@@ -1843,7 +1884,12 @@ fn serve_stream_inner<
                 return Ok(());
             }
             Ok(n) => {
-                for frame in decoder.feed(&buf[..n])? {
+                for (service, frame) in decoder.feed_any(&buf[..n])? {
+                    if service == SERVICE_ANDROID_AUTO {
+                        android_auto.handle(frame, config, time_ms());
+                        send_android_auto(stream, android_auto.take_outbound())?;
+                        continue;
+                    }
                     match frame.kind {
                         TYPE_CONNECT_READY => {
                             bt_reconnect.ready(time_ms());
@@ -1976,6 +2022,7 @@ fn serve_stream_inner<
             crate::wlog!("[wireless] forgetting peer deleted from MMI: {key}");
             recovery::remove_peer_name(&policy_path, &key);
             lost_link.forget_peer(&key);
+            android_auto.forget(&key);
             pending_new_probe.forget_peer(&key);
             if let Some(cancel) = bt_reconnect.forget_peer(&key, now_ms) {
                 stream.write_all(&cancel.encode()?)?;
@@ -2467,9 +2514,10 @@ fn serve_stream_inner<
             uap_watcher.refresh_baseline(now_ms);
             #[cfg(any(test, target_os = "nto"))]
             connector.reset();
-        } else if media_active {
-            /* Receiver is Waiting, Connecting, Streaming, or Draining: suppress
-             * uap0 polling (`!media_active` below already gates DNS-SD probes)
+        } else if media_active || aa_state.is_session_active() {
+            /* Receiver is Waiting, Connecting, Streaming, or Draining, or an Android
+             * Auto phone is the uap0 client: suppress
+             * uap0 polling (the same conditions below already gate DNS-SD probes)
              * without wiping `lost_link.armed` during failed-Start draining and
              * without resetting an active TaskMode::Connect. */
             uap_watcher.refresh_baseline(now_ms);
@@ -2555,6 +2603,22 @@ fn serve_stream_inner<
                 uplink_gate.mark_ready("manual HMI tap");
             }
             waiting_for_hmi = false;
+            if let Some(key) =
+                recovery::read_manual_connect_aa_peer(&recovery::manual_peer_path(), seq)
+            {
+                let free = aa_state.is_enabled()
+                    && !aa_state.is_session_active()
+                    && !receiver.is_wired_active()
+                    && !receiver.is_media_active()
+                    && !lost_link.owns_receiver()
+                    && tunnel.generation().is_none()
+                    && !BssGate::is_waiting(bss_ready, receiver.is_standby());
+                if free {
+                    let may_call = link.generation().is_none() && bt_reconnect.is_supported();
+                    android_auto.manual_connect(&key, config, now_ms, may_call);
+                }
+                continue;
+            }
             if receiver.is_wired_active()
                 || lost_link.owns_receiver()
                 || receiver.is_media_active()
@@ -2676,6 +2740,7 @@ fn serve_stream_inner<
                         && !recovery.is_session_active()
                         && !media_active
                         && !waiting_for_hmi
+                        && !aa_state.is_session_active()
                     {
                         if let Some((generation, peers)) = lost_link.probe_due_peers(now_ms) {
                             let keys: Vec<String> = peers.into_iter().map(|p| p.key).collect();
@@ -2689,11 +2754,35 @@ fn serve_stream_inner<
                 }
             }
         }
-        let occupied = link.generation().is_some()
+        let carplay_wanted = lost_link.has_manual_priority();
+        let carplay_or_wired = link.generation().is_some()
             || tunnel.generation().is_some()
             || receiver.is_wired_active()
             || receiver.is_media_active();
-        if bt_reconnect.is_supported() {
+        let surroundings = if carplay_or_wired || carplay_wanted || lost_link.owns_receiver() {
+            aa_handshake::Surroundings::InUse
+        } else if waiting_for_hmi || waiting_for_bss {
+            aa_handshake::Surroundings::Starting
+        } else {
+            aa_handshake::Surroundings::Free
+        };
+        android_auto.tick(config, now_ms, surroundings);
+        android_auto.release_idle(now_ms, carplay_wanted);
+        if surroundings == aa_handshake::Surroundings::Free && bt_reconnect.is_supported() {
+            android_auto.call_requested(now_ms);
+        }
+        send_android_auto(stream, android_auto.take_outbound())?;
+        /* The graft has one RFCOMM slot. While Android Auto has it, a CarPlay dial
+         * could only fail: leave wake and probe files unread, and a manual dial
+         * queued, until the slot is free. */
+        let aa_busy = android_auto.holds_slot(now_ms) || aa_state.is_session_active();
+        if aa_had_slot && !aa_busy && !carplay_wanted {
+            // Its schedule was dropped while the slot was taken.
+            bt_reconnect.arm(now_ms);
+        }
+        aa_had_slot = aa_busy;
+        let occupied = carplay_or_wired || aa_busy;
+        if bt_reconnect.is_supported() && !aa_busy {
             let wake = bt_wake.poll(now_ms);
             let new_probe = bt_probe.poll(now_ms);
             if let Some(wake) = wake.filter(|_| !occupied) {
@@ -2752,6 +2841,7 @@ fn serve_stream_inner<
         }
         if !waiting_for_hmi
             && !waiting_for_bss
+            && !(aa_busy && carplay_wanted)
             && let Some(frame) = bt_reconnect.tick(now_ms, occupied, &policy_path)
         {
             if frame.kind == TYPE_CONNECT_REQUEST {
@@ -5656,6 +5746,156 @@ mod tests {
                 .any(|f| f.kind == TYPE_DISCONNECTED && f.generation == 1),
             "daemon must request graft disconnect for dead gen=1; got {frames:?}"
         );
+    }
+
+    #[test]
+    fn frames_carry_their_service() {
+        let frame = BridgeFrame { kind: TYPE_DATA, generation: 9, data: vec![7] };
+        let android = frame.encode_for(SERVICE_ANDROID_AUTO).unwrap();
+        assert_eq!(android[..2], [TYPE_DATA, 1]);
+        assert_eq!(frame.encode().unwrap()[..2], [TYPE_DATA, 0]);
+        assert_eq!(
+            FrameDecoder::default().feed_any(&android).unwrap(),
+            [(SERVICE_ANDROID_AUTO, frame)]
+        );
+        assert!(FrameDecoder::default().feed(&android).is_err());
+        let mut unknown = android.clone();
+        unknown[1] = 2;
+        assert!(FrameDecoder::default().feed_any(&unknown).is_err());
+    }
+
+    /// The whole loop with an Android phone: Java asks for a call, the phone
+    /// answers, is invited, and CarPlay stays quiet until the slot is free.
+    #[test]
+    fn android_auto_and_carplay_share_the_rfcomm_slot() {
+        use std::sync::{Arc, Mutex, atomic::{AtomicU64, Ordering}};
+
+        struct NoAuth;
+        impl control::AuthProvider for NoAuth {
+            fn certificate(&mut self) -> Result<Vec<u8>, String> {
+                Err("no MFi here".into())
+            }
+            fn sign(&mut self, _: &[u8]) -> Result<Vec<u8>, String> {
+                Err("no MFi here".into())
+            }
+        }
+
+        const ANDROID: [u8; 6] = [6, 5, 4, 3, 2, 1];
+        const IPHONE: [u8; 6] = [0x11, 0x22, 0x33, 0x44, 0x55, 0x66];
+
+        /// Plays the graft: reacts to what the daemon sends, one step at a time.
+        struct Graft {
+            inbound: VecDeque<u8>,
+            sent: FrameDecoder,
+            log: Arc<Mutex<Vec<(u8, u8, Vec<u8>)>>>,
+            clock: Arc<AtomicU64>,
+            started: Instant,
+        }
+        impl Graft {
+            fn push(&mut self, service: u8, kind: u8, generation: u32, data: &[u8]) {
+                let frame = BridgeFrame { kind, generation, data: data.to_vec() };
+                self.inbound.extend(frame.encode_for(service).unwrap());
+            }
+        }
+        impl Read for Graft {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                if self.inbound.is_empty() {
+                    let done = self.log.lock().unwrap().iter().any(|(service, kind, _)| {
+                        *service == SERVICE_CARPLAY && *kind == TYPE_CONNECT_REQUEST
+                    });
+                    if done || self.started.elapsed() > Duration::from_secs(5) {
+                        return Ok(0);
+                    }
+                    self.clock.fetch_add(100, Ordering::AcqRel);
+                    std::thread::sleep(Duration::from_millis(1));
+                    return Err(io::ErrorKind::WouldBlock.into());
+                }
+                let count = self.inbound.len().min(buf.len());
+                for (slot, byte) in buf.iter_mut().zip(self.inbound.drain(..count)) {
+                    *slot = byte;
+                }
+                Ok(count)
+            }
+        }
+        impl Write for Graft {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                for (service, frame) in self.sent.feed_any(buf)? {
+                    self.log.lock().unwrap().push((service, frame.kind, frame.data.clone()));
+                    match (service, frame.kind) {
+                        (SERVICE_ANDROID_AUTO, TYPE_CONNECT_REQUEST) => {
+                            self.push(SERVICE_ANDROID_AUTO, TYPE_CONNECTED, 1, &frame.data);
+                        }
+                        (SERVICE_ANDROID_AUTO, TYPE_DISCONNECTED) => {
+                            self.push(SERVICE_ANDROID_AUTO, TYPE_DISCONNECTED, 1, &[]);
+                        }
+                        _ => {}
+                    }
+                }
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let id = std::process::id();
+        let probe = std::env::temp_dir().join(format!("aa_loop_probe_{id}"));
+        let policy = std::env::temp_dir().join(format!("aa_loop_policy_{id}.conf"));
+        std::fs::write(&probe, "01:02:03:04:05:06 1000 1\n").unwrap();
+        std::fs::write(
+            &policy,
+            "wireless=1\nauto=1\nlast_used=bt:11:22:33:44:55:66\nknown=bt:11:22:33:44:55:66\n",
+        )
+        .unwrap();
+        let receiver = receiver_control::ReceiverWorker::new(RejectReceiver);
+        let state = receiver.android_auto();
+        state.set_enabled(true);
+        state.set_probe_path(probe.clone());
+
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let clock = Arc::new(AtomicU64::new(0));
+        let mut graft = Graft {
+            inbound: VecDeque::new(),
+            sent: FrameDecoder::default(),
+            log: Arc::clone(&log),
+            clock: Arc::clone(&clock),
+            started: Instant::now(),
+        };
+        graft.push(SERVICE_CARPLAY, TYPE_CONNECT_READY, 0, &[]);
+        // The daemon first reads this link, then sees the probe file.
+        graft.push(SERVICE_ANDROID_AUTO, TYPE_CONNECTED, 1, &ANDROID);
+        serve_stream_inner(
+            &mut graft,
+            || clock.load(Ordering::Acquire),
+            &carplay_control::testing::config(),
+            || NoAuth,
+            &receiver,
+            None,
+            &mut iap_tunnel::TunnelServer::<NoAuth>::default(),
+            None,
+            policy.clone(),
+            carplay_control::ConnectorSlot::new(carplay_control::testing::ScriptedOps::default()),
+        )
+        .unwrap();
+        let _ = std::fs::remove_file(&probe);
+        let _ = std::fs::remove_file(&policy);
+
+        let log = log.lock().unwrap();
+        let steps: Vec<(u8, u8)> = log.iter().map(|(service, kind, _)| (*service, *kind)).collect();
+        assert_eq!(
+            steps,
+            [
+                (SERVICE_ANDROID_AUTO, TYPE_DATA),            // invitation
+                (SERVICE_ANDROID_AUTO, TYPE_DISCONNECTED),    // idle, slot given back
+                (SERVICE_ANDROID_AUTO, TYPE_CONNECT_REQUEST), // Java's call
+                (SERVICE_ANDROID_AUTO, TYPE_DATA),
+                (SERVICE_ANDROID_AUTO, TYPE_DISCONNECTED),
+                (SERVICE_CARPLAY, TYPE_CONNECT_REQUEST),      // now the iPhone
+            ],
+            "{log:?}"
+        );
+        assert_eq!(log[2].2, ANDROID);
+        assert_eq!(log[5].2, IPHONE);
     }
 
     #[test]

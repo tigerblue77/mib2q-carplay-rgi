@@ -418,3 +418,53 @@ The daemon's AirPlay endpoint also needs inbound WLAN firewall access. The
 separate offline profiles in `wireless/firewall` add the factory-style CarPlay
 TCP/UDP and mDNS rules ahead of the stock `uap0` quick block. They are not
 installed or syntax-checked on the head unit.
+
+## Android Auto bridge
+
+`aa_bridge.rs` is the Wi-Fi half of wireless Android Auto. The phone connects to
+port 5277 on the access point's address. The daemon asks `smartphone_integrator`
+to admit it under an `aa:` key, waits for the stock receiver `gal` to connect to
+`127.0.0.1:19822` through its USB shim, then copies bytes both ways.
+
+- It is off unless the settings server sends `wireless_aa=1`. While it is off,
+  neither port is open, and switching it off ends a running session.
+- A phone is refused when no Bluetooth handshake came first, and when
+  `smartphone_integrator` refuses it. A wired session always wins.
+- The bridge only runs with `CP_SI_CONTROL` set, because it cannot start `gal`
+  by itself.
+- The firewall profiles in `wireless/firewall/` do not open port 5277.
+
+## Android Auto handshake
+
+`aa_handshake.rs` is the Bluetooth half. The `btstack` graft marks its frames
+with service 1 (see [BTSTACK_GRAFT.md](BTSTACK_GRAFT.md)). Over that link the
+daemon invites the phone, gives it the access point's name and key, and names
+port 5277.
+
+- The phone is invited when the access point and the HMI are up. A cable or a
+  CarPlay link cancels the invitation, and so does a running Android Auto
+  session, which a second invitation would end.
+- After `smartphone_integrator` refuses the phone, there is no automatic
+  invitation for 15 s (busy) or 30 s (denied). A tap in the menu overrides it.
+- Java asks for a call by writing `<address> <time> <sequence>` to
+  `/tmp/aa_bt_probe`. A tap on an Android phone in the menu calls it too.
+- The graft has one RFCOMM slot. An Android Auto link that is idle for 15 s
+  gives it back, at once if the user picks an iPhone, and CarPlay dials wait
+  until then. An idle CarPlay link does not give way to Android Auto.
+
+## Android Auto in the HMI
+
+**CarPlay settings** has a **Wireless Android Auto** row when
+`/mnt/app/root/hooks/libaa_wireless.so` is installed. It is off by default.
+
+- The daemon keeps `/mnt/persist/carplay/aa_wireless.on` in step with the
+  setting. `btstack` reads that file when it starts, so a change needs an MMI
+  restart. If `/mnt/persist` is not mounted yet at that point, Bluetooth does
+  not offer the service.
+- The hotspot stays on and visible while wireless CarPlay or wireless Android
+  Auto is on. The two popups that say so still name only CarPlay.
+- `CarPlayBtProfileGuard` names each phone that connects over Bluetooth once in
+  `/tmp/aa_bt_probe`, except known iPhones and refused phones. A phone it does
+  not know is asked for CarPlay first and for Android Auto 14 s later. An
+  Android phone keeps its Bluetooth profiles, because calls stay on hands-free.
+- Delete on an idle Android phone sends `forget_peer=aa:...`, as for an iPhone.

@@ -11,6 +11,7 @@
  * the latest snapshot and preempts any stale socket.
  *
  * Wire format (UTF-8 lines terminated by "---\n"):
+ *   wireless_aa=0|1\n
  *   wireless_carplay=0|1\n
  *   usb_carplay=0|1\n
  *   wifi_internet=0|1\n
