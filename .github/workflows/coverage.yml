@@ -1,0 +1,56 @@
+name: Coverage
+
+# Not on pull requests: the instrumented tests take much longer than tests.yml.
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Same toolchain as tests.yml, which explains the choices.
+      - name: Install toolchain
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang-19 libclang-rt-19-dev lld-19 llvm-19 gcc-multilib \
+            libopus-dev libssl-dev zlib1g-dev ksh mksh
+          mkdir -p "$RUNNER_TEMP/bin"
+          for tool in cc clang; do ln -s "$(command -v clang-19)" "$RUNNER_TEMP/bin/$tool"; done
+          for tool in c++ clang++; do ln -s "$(command -v clang++-19)" "$RUNNER_TEMP/bin/$tool"; done
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          echo "JAVA8_HOME=$JAVA_HOME_8_X64" >> "$GITHUB_ENV"
+          rustup update stable --no-self-update
+          rustup default stable
+
+      - name: Build the Java patch
+        run: bash scripts/build_java.sh
+
+      - name: Coverage
+        run: bash scripts/coverage.sh
+
+      - name: Summary
+        if: always()
+        run: cat build/coverage/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: coverage
+          path: |
+            build/coverage/summary.md
+            build/coverage/lines.json

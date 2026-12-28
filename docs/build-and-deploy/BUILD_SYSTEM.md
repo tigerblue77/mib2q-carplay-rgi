@@ -43,6 +43,7 @@ The BSP client libraries (`libscreen`, `libEGL`, `libGLESv2`, `libOmxCore`) expo
 | `scripts/build_renderers.sh [grid]` | `maneuver_render/`, `altscreen_render/`, `common/` | `build/maneuver_render`, `build/altscreen_render` (+ `build/libmaneuver_scene.a`) | The `grid` argument adds `-DCR_DEBUG_GRID` to the maneuver build. |
 | `scripts/apac_flags.sh` | — | — | The single source of the APAC compiler flags. The hook core and `apac_decoder/bench/build_qnx_bench.sh` both source it. |
 | `scripts/test_all.sh [--fast] [group ...]` | Entire repository (`checks`, `amp`, `hook`, `renderers`, `java`, `wireless`, `installer`) | — | Single-entry host test runner across C/C++, Rust, Java, Python, amp contract and installer E2E suites. `--fast` skips the long libFuzzer runs. |
+| `scripts/coverage.sh [group ...]` | Everything that runs on the unit, except Rust, shell and Python | `build/coverage/summary.md`, `build/coverage/lines.json` | Line coverage of the C, C++ and Java code by the host tests, and the source files that no host test reaches. Needs clang with its LLVM tools. `.github/workflows/coverage.yml` runs it on `develop`. |
 | `scripts/run_tests.sh` | `hook/`, `tests/` | — | Core hook & audio host tests (also invoked by `scripts/test_all.sh hook`). |
 | `.github/workflows/tests.yml` | — | — | Runs `scripts/test_all.sh --fast` on every push and pull request, one job per group. The runner has no unpacked firmware, QNX toolchain or jxe2jar output: tests that need them print `SKIP`, listed in the job summary. |
 
