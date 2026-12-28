@@ -226,6 +226,7 @@ int main(void) {
     alarm(15);
     assert(setenv("ALT_FATAL_STATE", "/tmp/altscreen_sink_test_fatal.txt", 1) == 0);
     assert(setenv("ALT_FATAL_SLOG", "/tmp/altscreen_sink_test_slog.txt", 1) == 0);
+    assert(setenv("ALT_HW_ACTIVE", "/tmp/altscreen_sink_test_hw_active", 1) == 0);
     clear_fatal_state();
     callback_thread = pthread_self();
     pthread_mutex_init(&g_ss.lock, NULL);
@@ -330,8 +331,11 @@ int main(void) {
     g_ss.decoder = NULL;
     g_ss.inBufs = NULL; g_ss.freeIn = NULL; g_ss.nInBufs = 0;
     for (unsigned i = 0; i < 3; ++i) {
+        marker_at_init = 0;
         assert(av_sink_frame(config, sizeof(config), 1000) < 0);
+        assert(marker_at_init);
         av_sink_session_end();
+        assert(access(getenv("ALT_HW_ACTIVE"), F_OK) != 0);
     }
     assert(init_attempts == 3 && g_ss.startFails == 3);
     assert(av_sink_frame(config, sizeof(config), 1000) < 0 && init_attempts == 3);
