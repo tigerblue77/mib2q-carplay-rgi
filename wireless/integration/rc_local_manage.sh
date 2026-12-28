@@ -89,6 +89,11 @@ boot_has_rc_local() {
         awk '!/^[[:space:]]*#/ && index($0, "rc.local") > 0 { found = 1; exit } END { exit(found ? 0 : 1) }' "$BOOT_PATH"
 }
 
+# A boot script reaches the disk before its rename does: a power cut must not leave an empty one.
+replace() {
+    sync && mv -f "$1" "$2"
+}
+
 same_text() {
     [ -f "$1" ] && [ -f "$2" ] && [ "$(cat "$1")" = "$(cat "$2")" ]
 }
@@ -96,7 +101,7 @@ same_text() {
 atomic_backup() {
     [ -e "$2" ] && return 0
     _btmp="${2}.carplay-tmp.$$"
-    cp -p "$1" "$_btmp" && mv -f "$_btmp" "$2" || { rm -f "$_btmp"; return 1; }
+    cp -p "$1" "$_btmp" && replace "$_btmp" "$2" || { rm -f "$_btmp"; return 1; }
 }
 
 if [ "$ACTION" = preflight ]; then
@@ -165,7 +170,7 @@ install_boot_hook() {
         rm -f "$BOOT_TMP"
         return 1
     }
-    chmod 755 "$BOOT_TMP" && mv -f "$BOOT_TMP" "$BOOT_PATH" || {
+    chmod 755 "$BOOT_TMP" && replace "$BOOT_TMP" "$BOOT_PATH" || {
         echo "rc_local_manage: failed to activate $BOOT_PATH" >&2
         rm -f "$BOOT_TMP"
         return 1
@@ -179,7 +184,7 @@ rollback_boot_hook() {
             # Strip only our exact managed hook line so unrelated post-install boot.sh edits survive.
             awk -v hook="$BOOT_HOOK" '$0 != hook { print }' "$BOOT_PATH" > "$BOOT_TMP" &&
                 [ -s "$BOOT_TMP" ] && sh -n "$BOOT_TMP" &&
-                chmod 755 "$BOOT_TMP" && mv -f "$BOOT_TMP" "$BOOT_PATH" &&
+                chmod 755 "$BOOT_TMP" && replace "$BOOT_TMP" "$BOOT_PATH" &&
                 rm -f "$BOOT_BACKUP" && return 0
             rm -f "$BOOT_TMP"
         fi
@@ -228,7 +233,7 @@ SCAFFOLD
     fi
     sh -n "$TMP"
     chmod 755 "$TMP"
-    mv -f "$TMP" "$RC_PATH"
+    replace "$TMP" "$RC_PATH"
     if ! install_boot_hook; then
         # Undo rc.local change if boot.sh hook failed
         if [ -f "$CREATED_MARK" ]; then
@@ -260,7 +265,7 @@ if has_block "$RC_PATH"; then
         else
             # User added custom lines after install: preserve rc.local and keep boot hook working
             chmod 755 "$TMP"
-            mv -f "$TMP" "$RC_PATH"
+            replace "$TMP" "$RC_PATH"
             rm -f "$CREATED_MARK" "$BACKUP"
             KEEP_BOOT_HOOK=1
         fi
@@ -269,7 +274,7 @@ if has_block "$RC_PATH"; then
         rm -f "$TMP"
     else
         chmod 755 "$TMP"
-        mv -f "$TMP" "$RC_PATH"
+        replace "$TMP" "$RC_PATH"
         rm -f "$BACKUP"
     fi
 else
