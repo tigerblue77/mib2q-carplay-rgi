@@ -651,7 +651,7 @@ static void log_fingerprint(void) {
            (unsigned long)(uintptr_t)dlsym(RTLD_DEFAULT, "_ZTVN3gal14CVideoSinkImplE"));
 }
 
-__attribute__((constructor)) static void aa_hook_init(void) {
+static void hook_init(void) {
     const struct aa_profile *p;
     const char *opt = getenv("AA_CLUSTER_HOOK");
     int resolved, pinned;
@@ -726,6 +726,14 @@ __attribute__((constructor)) static void aa_hook_init(void) {
     }
     enabled = 1;
     aa_debug("init enabled profile=%s gal=%s", profile_name, !p ? "unchecked" : pinned ? "pinned" : "unpinned");
+}
+
+/* aa_startup.sh leaves the file named here before it starts gal: while it exists, no gal has
+ * got through loading this library. */
+__attribute__((constructor)) static void aa_hook_init(void) {
+    const char *pending = getenv("AA_HOOK_PENDING");
+    hook_init();
+    if (pending && *pending) unlink(pending);
 }
 
 /* Normal gal exit (session end): an unpinned run that never got a frame did not crash either. */
