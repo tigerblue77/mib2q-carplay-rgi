@@ -17,6 +17,8 @@ CM_SCREEN = "HMIConnectivityEvoHigh"
 LABEL = "CarPlay UpMix"
 OUR_LABELS = (LABEL, "UpMix")   # any wording we ever wrote: rewritten, not "taken"
 SLOT = 1000          # past the stock Tone table (897 slots on US/EU/CN); text id = 1000000 + slot
+CM_RETIRED_FROM = 1604   # a retired build of ours used 1604..1608 for other texts
+CM_RETIRED_END = 1609
 CM_SLOT = 1500       # past the stock Connectivity table (~1228 slots); text id = 2500000 + slot
 
 LEVELS = {
@@ -4086,9 +4088,45 @@ CM_TEXTS_EXTRA = {
     ],
 }
 
+# Hint of the wireless Android Auto row (2501605). Its label (2501604) is the wireless
+# CarPlay one with the other name in it.
+CM_WIRELESS_AA_HINT = {
+    "en": "Restart the MMI after a change",
+    "de": "Nach einer \u00c4nderung das MMI neu starten",
+    "ru": "\u041f\u043e\u0441\u043b\u0435 \u0438\u0437\u043c\u0435\u043d\u0435\u043d\u0438\u044f \u043f\u0435\u0440\u0435\u0437\u0430\u043f\u0443\u0441\u0442\u0438\u0442\u0435 MMI",
+    "uk": "\u041f\u0456\u0441\u043b\u044f \u0437\u043c\u0456\u043d\u0438 \u043f\u0435\u0440\u0435\u0437\u0430\u043f\u0443\u0441\u0442\u0456\u0442\u044c MMI",
+    "ar": "\u0623\u0639\u062f \u062a\u0634\u063a\u064a\u0644 MMI \u0628\u0639\u062f \u0627\u0644\u062a\u063a\u064a\u064a\u0631",
+    "cs": "Po zm\u011bn\u011b restartujte MMI",
+    "da": "Genstart MMI efter en \u00e6ndring",
+    "el": "\u0395\u03c0\u03b1\u03bd\u03b5\u03ba\u03ba\u03b9\u03bd\u03ae\u03c3\u03c4\u03b5 \u03c4\u03bf MMI \u03bc\u03b5\u03c4\u03ac \u03c4\u03b7\u03bd \u03b1\u03bb\u03bb\u03b1\u03b3\u03ae",
+    "es": "Reinicie el MMI despu\u00e9s de un cambio",
+    "fi": "K\u00e4ynnist\u00e4 MMI uudelleen muutoksen j\u00e4lkeen",
+    "fr": "Red\u00e9marrez le MMI apr\u00e8s un changement",
+    "hu": "M\u00f3dos\u00edt\u00e1s ut\u00e1n ind\u00edtsa \u00fajra az MMI-t",
+    "it": "Riavviare l'MMI dopo una modifica",
+    "ja": "\u5909\u66f4\u5f8c\u306fMMI\u3092\u518d\u8d77\u52d5\u3057\u3066\u304f\u3060\u3055\u3044",
+    "ms": "Mulakan semula MMI selepas perubahan",
+    "nb": "Start MMI p\u00e5 nytt etter en endring",
+    "nl": "Start de MMI opnieuw na een wijziging",
+    "pl": "Po zmianie uruchom ponownie MMI",
+    "pt": "Reinicie o MMI ap\u00f3s uma altera\u00e7\u00e3o",
+    "ro": "Reporni\u021bi MMI dup\u0103 o modificare",
+    "sl": "Po spremembi znova za\u017eenite MMI",
+    "sv": "Starta om MMI efter en \u00e4ndring",
+    "tr": "De\u011fi\u015fiklikten sonra MMI'y\u0131 yeniden ba\u015flat\u0131n",
+    "zh": "\u66f4\u6539\u540e\u8bf7\u91cd\u65b0\u542f\u52a8 MMI",
+    "zh_HK": "\u66f4\u6539\u5f8c\u8acb\u91cd\u65b0\u555f\u52d5 MMI",
+}
+
+def _wireless_aa_label(extra):
+    return extra[0].replace("CarPlay", "Android Auto")
+
 CM_OUR_LABELS = tuple(v[0] for v in CM_TEXTS.values())
 CM_ADDED_OUR_SLOTS = tuple(
     set(vals[i] for vals in CM_TEXTS_EXTRA.values()) for i in range(-8, 0)
+) + (
+    set(_wireless_aa_label(vals) for vals in CM_TEXTS_EXTRA.values()),
+    set(CM_WIRELESS_AA_HINT.values()),
 )
 SOUND_PROC_HEAD_LABELS = tuple(v[0] for v in SOUND_PROC_TEXTS.values())
 SOUND_PROC_OUR_TEXTS = set(t for vals in SOUND_PROC_TEXTS.values() for t in vals)
@@ -4113,7 +4151,7 @@ def texts(loc, strs):
 def cm_texts(loc):
     base = _lang(CM_TEXTS, loc)
     extra = _lang(CM_TEXTS_EXTRA, loc)
-    return list(base) + list(extra)
+    return list(base) + list(extra) + [_wireless_aa_label(extra), _lang(CM_WIRELESS_AA_HINT, loc)]
 
 def zip_write_to(f, names, meta, raw):
     """ldzip.zip_write, streamed: the same bytes without building the archive in
@@ -4153,8 +4191,8 @@ def _tone_added_foreign(have):
     return bad
 
 def _cm_added_foreign(have):
-    # Slots 96..103 (1596..1603) were added for "Wired Phone Reminder Only",
-    # cursor click options, and hidden-SSID warning; older installs never owned them,
+    # Slots 96..105 (1596..1605) were added for "Wired Phone Reminder Only",
+    # cursor click options, hidden-SSID warning and wireless Android Auto; older installs never owned them,
     # so any text that does not match that exact slot belongs to another mod.
     bad = []
     for k, t in enumerate(have[96:]):
@@ -4167,6 +4205,10 @@ def patch_table(n, loc, slot, want, our_labels, meta, raw, added_check=None, tri
     strs, flags = ldzip.d_unpack(ldzip.inflate(raw[n]) if m == 8 else raw[n])
     if callable(want):
         want = want(loc, strs)
+    if trim_max is not None and len(strs) == trim_max and strs[slot] in our_labels:
+        # a retired build of ours ended here and filled the slots now used for other texts
+        strs = strs[:CM_RETIRED_FROM]
+        flags = flags[:CM_RETIRED_FROM]
     have = strs[slot:slot + len(want)]
     end = slot + len(want)
     trim = trim_max is not None and len(strs) > end and len(strs) <= trim_max and have and have[0] in our_labels
@@ -4207,7 +4249,7 @@ def patch(zp):
             if gc: gc.collect()
         elif n.startswith(pre_cm) and n.endswith(".data"):
             loc = n[len(pre_cm):-len(".data")]
-            a, p, t = patch_table(n, loc, CM_SLOT, cm_texts(loc), CM_OUR_LABELS, meta, raw, _cm_added_foreign, trim_max=1609)
+            a, p, t = patch_table(n, loc, CM_SLOT, cm_texts(loc), CM_OUR_LABELS, meta, raw, _cm_added_foreign, trim_max=CM_RETIRED_END)
             added += a; present += p; taken += t
             if gc: gc.collect()
     if added + present + taken == 0:

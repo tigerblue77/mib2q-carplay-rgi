@@ -2,12 +2,31 @@
 //! have to tell each other. One per `ReceiverWorker`.
 
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Where a phone running wireless Android Auto connects.
 pub const AA_TCP_PORT: u16 = 5277;
+
+/// The btstack graft registers the Android Auto Bluetooth service only if this
+/// file exists when btstack starts, so a change of the setting takes effect at
+/// the next MMI start. `/mnt/persist` is writable, unlike `/mnt/app`.
+pub const AA_OPT_IN_PATH: &str = "/mnt/persist/carplay/aa_wireless.on";
+
+/// Make the opt-in file match the setting. Nothing is written when it already does.
+pub fn sync_opt_in(enabled: bool, path: &Path) -> io::Result<()> {
+    if enabled == path.exists() {
+        return Ok(());
+    }
+    if !enabled {
+        return std::fs::remove_file(path);
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(path, "1\n")
+}
 
 #[derive(Default)]
 pub struct AaState {
@@ -68,5 +87,26 @@ impl AaState {
     /// Why SI last turned a phone away, once.
     pub fn take_refusal(&self) -> Option<io::ErrorKind> {
         self.refusal.lock().ok()?.take()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opt_in_file_follows_the_setting() {
+        let dir = std::env::temp_dir().join(format!("aa-opt-in-{}", std::process::id()));
+        let path = dir.join("carplay/aa_wireless.on");
+        sync_opt_in(false, &path).unwrap();
+        assert!(!dir.exists(), "off by default writes nothing");
+        sync_opt_in(true, &path).unwrap();
+        assert!(path.exists());
+        let written = std::fs::metadata(&path).unwrap().modified().unwrap();
+        sync_opt_in(true, &path).unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().modified().unwrap(), written);
+        sync_opt_in(false, &path).unwrap();
+        assert!(!path.exists());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

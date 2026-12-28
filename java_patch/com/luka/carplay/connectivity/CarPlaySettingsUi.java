@@ -120,6 +120,7 @@ public final class CarPlaySettingsUi {
     /* 1045..1046 belong to SoundProcessingProfiles (CP51_CM / CP512_CM). */
     private static final int KEY_WIRED_REMINDER_ONLY   = 1047;
     private static final int KEY_CURSOR_PHYSICAL_CLICK = 1048;
+    private static final int KEY_WIRELESS_AA      = 1050;
     private static final int KEY_CURSOR_DOUBLE_TAP     = 1049;
     /* 1050 reserved (formerly KEY_TOUCHPAD_TYPE; touchpad geometry is auto-detected via KbdService). */
 
@@ -199,6 +200,9 @@ public final class CarPlaySettingsUi {
     public static final int WIRELESS_CARPLAY_DEFAULT    = 1;
     public static final int USB_CARPLAY_DEFAULT         = 1;
     public static final int WIFI_INTERNET_DEFAULT       = 0;
+    public static final int WIRELESS_AA_DEFAULT         = 0;
+    /** Preloaded into gal for a wireless session. Without it there is no row and the setting is off. */
+    static final String WIRELESS_AA_LIBRARY = "/mnt/app/root/hooks/libaa_wireless.so";
     public static final int WIRED_REMINDER_ONLY_DEFAULT = 1;
 
     /* Hold a mapped key for its car function: 0 = off (the action fires on the press), 1 = on. */
@@ -251,6 +255,7 @@ public final class CarPlaySettingsUi {
     public static final int MODEL_CURSOR_PHYSICAL_CLICK = 2500528;     // module 25, index 528
     public static final int MODEL_CURSOR_DOUBLE_TAP     = 2500529;     // module 25, index 529
     /* 2500530 reserved (formerly MODEL_TOUCHPAD_TYPE). */
+    public static final int MODEL_WIRELESS_AA           = 2500531;     // module 25, index 531
 
     private static final int INDEX_SPATIAL          = MODEL_SPATIAL % 100000;
     private static final int INDEX_UPMIX            = MODEL_UPMIX % 100000;
@@ -273,6 +278,7 @@ public final class CarPlaySettingsUi {
     private static final int INDEX_WIRED_REMINDER_ONLY   = MODEL_WIRED_REMINDER_ONLY % 100000;
     private static final int INDEX_CURSOR_PHYSICAL_CLICK = MODEL_CURSOR_PHYSICAL_CLICK % 100000;
     private static final int INDEX_CURSOR_DOUBLE_TAP     = MODEL_CURSOR_DOUBLE_TAP % 100000;
+    private static final int INDEX_WIRELESS_AA           = MODEL_WIRELESS_AA % 100000;
 
     /* Stock ConnectivityModelBank WLAN switches (identical across US/EU/CN jars).
      * Not added to EXTRA_MODELS — already registered in ConnectivityModelBank.modelIDs. */
@@ -314,6 +320,7 @@ public final class CarPlaySettingsUi {
     private static final int INTERNAL_ID_WIRED_REMINDER_ONLY   = 2509952;
     private static final int INTERNAL_ID_CURSOR_PHYSICAL_CLICK = 2509953;
     private static final int INTERNAL_ID_CURSOR_DOUBLE_TAP     = 2509954;
+    private static final int INTERNAL_ID_WIRELESS_AA      = 2509955;
     /* 2509955 reserved (formerly INTERNAL_ID_TOUCHPAD_TYPE). */
     private static final int INTERNAL_ID_SEC_CONNECTION   = 2509930;
     private static final int INTERNAL_ID_SEC_AUDIO        = 2509931;
@@ -427,7 +434,9 @@ public final class CarPlaySettingsUi {
     public static final int TEXT_CURSOR_DOUBLE_TAP_HINT       = 2501601;
     public static final int TEXT_WIRELESS_SSID_HIDDEN_WARN    = 2501602;
     public static final int TEXT_WLAN_SSID_HIDDEN_POPUP       = 2501603;
-    private static final int TEXT_LAST                        = TEXT_WLAN_SSID_HIDDEN_POPUP;
+    public static final int TEXT_WIRELESS_AA                  = 2501604;
+    public static final int TEXT_WIRELESS_AA_HINT             = 2501605;
+    private static final int TEXT_LAST                        = TEXT_WIRELESS_AA_HINT;
 
     /* Rows and choices in ConsoleKeyCarPlay.KEY_* / ACTION_* order; Off shares the UpMix text. */
     private static final int[] KEY_LABEL_TEXTS = new int[]{
@@ -540,7 +549,9 @@ public final class CarPlaySettingsUi {
         "Double-Tap to Click",
         "Double-tap the touchpad to click under the cursor",
         "Wi-Fi SSID is hidden - enable visibility in MMI Wi-Fi settings",
-        "Wi-Fi hotspot SSID is hidden. Enable visibility in MMI Wi-Fi settings for Wireless CarPlay."
+        "Wi-Fi hotspot SSID is hidden. Enable visibility in MMI Wi-Fi settings for Wireless CarPlay.",
+        "Wireless Android Auto",
+        "Restart the MMI after a change"
     };
 
     private static final int[] SUBMENU_BITMAPS = new int[]{39, 39, 39, 39};
@@ -566,6 +577,7 @@ public final class CarPlaySettingsUi {
     private static volatile ChoiceModel usbCarPlayModel;
     private static volatile ChoiceModel touchpadModeModel;
     private static volatile ChoiceModel wifiInternetModel;
+    private static volatile ChoiceModel wirelessAaModel;
     private static volatile ChoiceModel wiredReminderOnlyModel;
     private static volatile ChoiceModel cursorSpeedModel;
     private static volatile ChoiceModel cursorPhysicalClickModel;
@@ -603,6 +615,7 @@ public final class CarPlaySettingsUi {
     private static volatile int pendingUsbCarPlay      = USB_CARPLAY_DEFAULT;
     private static volatile int pendingTouchpadMode    = TOUCHPAD_MODE_DEFAULT;
     private static volatile int pendingWifiInternet       = WIFI_INTERNET_DEFAULT;
+    private static volatile int pendingWirelessAa         = WIRELESS_AA_DEFAULT;
     private static volatile int pendingWiredReminderOnly  = WIRED_REMINDER_ONLY_DEFAULT;
     private static volatile int pendingCursorSpeed        = CURSOR_SPEED_DEFAULT;
     private static volatile int pendingCursorPhysicalClick = CURSOR_PHYSICAL_CLICK_DEFAULT;
@@ -624,6 +637,8 @@ public final class CarPlaySettingsUi {
     private static volatile int currentUsbCarPlay         = USB_CARPLAY_DEFAULT;
     private static volatile int currentTouchpadMode       = TOUCHPAD_MODE_DEFAULT;
     private static volatile int currentWifiInternet       = WIFI_INTERNET_DEFAULT;
+    private static volatile int currentWirelessAa         = WIRELESS_AA_DEFAULT;
+    private static volatile boolean wirelessAaInstalled   = false;
     private static volatile int currentWiredReminderOnly  = WIRED_REMINDER_ONLY_DEFAULT;
     private static volatile int currentCursorSpeed        = CURSOR_SPEED_DEFAULT;
     private static volatile int currentCursorPhysicalClick = CURSOR_PHYSICAL_CLICK_DEFAULT;
@@ -821,6 +836,15 @@ public final class CarPlaySettingsUi {
         return currentWirelessCarPlay != 0;
     }
 
+    public static boolean isWirelessAaEnabled() {
+        return currentWirelessAa != 0;
+    }
+
+    /** A phone may connect over the MMI hotspot, so the hotspot has to stay up and visible. */
+    public static boolean isWirelessProjectionEnabled() {
+        return currentWirelessCarPlay != 0 || currentWirelessAa != 0;
+    }
+
     public static boolean isWirelessCarPlayLoaded() {
         return wirelessCarPlayLoaded;
     }
@@ -902,6 +926,8 @@ public final class CarPlaySettingsUi {
         String snapshot = formatDaemonSettings(
             currentWirelessCarPlay, currentUsbCarPlay, currentWifiInternet, 1, currentHfpActive,
             currentStandby);
+        /* Said only once the setting is read: the daemon keeps a file in step with it. */
+        if (wirelessCarPlayLoaded) snapshot = formatWirelessAa(currentWirelessAa) + snapshot;
         CarPlaySettingsServer.getInstance().publish(snapshot);
     }
 
@@ -953,6 +979,7 @@ public final class CarPlaySettingsUi {
                 FlushValuesDict.register(NAMESPACE, KEY_CONSOLE_KEYS);
                 FlushValuesDict.register(NAMESPACE, KEY_TOUCHPAD_MODE);
                 FlushValuesDict.register(NAMESPACE, KEY_WIFI_INTERNET);
+                FlushValuesDict.register(NAMESPACE, KEY_WIRELESS_AA);
                 FlushValuesDict.register(NAMESPACE, KEY_WIRED_REMINDER_ONLY);
                 FlushValuesDict.register(NAMESPACE, KEY_CURSOR_SPEED);
                 FlushValuesDict.register(NAMESPACE, KEY_CURSOR_PHYSICAL_CLICK);
@@ -989,6 +1016,8 @@ public final class CarPlaySettingsUi {
             currentRgiFarTiming = readBounded(KEY_RGI_FAR_TIMING, RGI_FAR_TIMING_DEFAULT, 0, 2);
             currentDestSharing = readBounded(KEY_DEST_SHARING, DEST_SHARING_DEFAULT, 0, 1);
             currentWirelessCarPlay = readBounded(KEY_WIRELESS_CARPLAY, WIRELESS_CARPLAY_DEFAULT, 0, 1);
+            wirelessAaInstalled = new java.io.File(WIRELESS_AA_LIBRARY).isFile();
+            currentWirelessAa = wirelessAaInstalled ? readBounded(KEY_WIRELESS_AA, WIRELESS_AA_DEFAULT, 0, 1) : 0;
             wirelessCarPlayLoaded = true;
             currentUsbCarPlay = readBounded(KEY_USB_CARPLAY, USB_CARPLAY_DEFAULT, 0, 1);
             currentTouchpadMode = readBounded(KEY_TOUCHPAD_MODE, TOUCHPAD_MODE_DEFAULT, 0, 1);
@@ -1025,6 +1054,7 @@ public final class CarPlaySettingsUi {
             showDestSharing(currentDestSharing);
             showWirelessCarPlay(currentWirelessCarPlay);
             showUsbCarPlay(currentUsbCarPlay);
+            showWirelessAa(currentWirelessAa);
             showTouchpadMode(currentTouchpadMode);
             showWifiInternet(currentWifiInternet);
             showWiredReminderOnly(currentWiredReminderOnly);
@@ -1209,6 +1239,19 @@ public final class CarPlaySettingsUi {
         Log.i(TAG, "selected wireless_carplay " + v);
     }
 
+    /** Bluetooth starts or stops offering the service at the next MMI start (see BTSTACK_GRAFT.md). */
+    public static void selectWirelessAa(int enable) {
+        int v = enable != 0 ? 1 : 0;
+        currentWirelessAa = v;
+        storeKey(KEY_WIRELESS_AA, v);
+        publishDaemonSettings();
+        syncMenuEnabledStates();
+        try { CarPlayBtProfileGuard.onSettingsChanged(); } catch (Throwable t) { /* ignore */ }
+        try { CarPlayWlanGuard.onSettingsChanged(); } catch (Throwable t) { /* ignore */ }
+        syncWirelessSsidWarning();
+        Log.i(TAG, "selected wireless_aa " + v);
+    }
+
     public static void selectUsbCarPlay(int enable) {
         int v = enable != 0 ? 1 : 0;
         currentUsbCarPlay = v;
@@ -1360,7 +1403,7 @@ public final class CarPlaySettingsUi {
 
     static void syncMenuEnabledStates() {
         try {
-            boolean wirelessOn = (currentWirelessCarPlay != 0);
+            boolean wirelessOn = isWirelessProjectionEnabled();
             boolean clusterOn = (currentAltScreen == ALTSCREEN_ON);
             boolean rgiOn = (currentRgiEnabled == RGI_ENABLED_ON);
             syncWirelessSsidWarning();
@@ -1492,6 +1535,11 @@ public final class CarPlaySettingsUi {
              + "\nhfp_active=" + (hfpActive != 0 ? 1 : 0)
              + "\nstandby=" + (standby != 0 ? 1 : 0)
              + "\n---\n";
+    }
+
+    /** First line of the snapshot (older daemons ignore it). */
+    public static String formatWirelessAa(int wirelessAa) {
+        return "wireless_aa=" + (wirelessAa != 0 ? 1 : 0) + "\n";
     }
 
     /** Format hook/cluster settings lines (pure helper kept for diagnostics/tests). */
@@ -1674,6 +1722,15 @@ public final class CarPlaySettingsUi {
         } catch (Throwable t) { /* UI mirror only */ }
     }
 
+    public static void showWirelessAa(int enable) {
+        try {
+            int v = enable != 0 ? 1 : 0;
+            pendingWirelessAa = v;
+            ChoiceModel m = wirelessAaModel;
+            if (m != null) m.setValue(v);
+        } catch (Throwable t) { /* UI mirror only */ }
+    }
+
     public static void showWifiInternet(int enable) {
         try {
             int v = enable != 0 ? 1 : 0;
@@ -1726,7 +1783,7 @@ public final class CarPlaySettingsUi {
             MODEL_DEST_SHARING,
             MODEL_WIRELESS_CARPLAY, MODEL_USB_CARPLAY,
             MODEL_TOUCHPAD_MODE, MODEL_WIFI_INTERNET, MODEL_WIRED_REMINDER_ONLY, MODEL_CURSOR_SPEED,
-            MODEL_CURSOR_PHYSICAL_CLICK, MODEL_CURSOR_DOUBLE_TAP,
+            MODEL_CURSOR_PHYSICAL_CLICK, MODEL_CURSOR_DOUBLE_TAP, MODEL_WIRELESS_AA,
             MODEL_KEY_ACTION_BASE, MODEL_KEY_ACTION_BASE + 1, MODEL_KEY_ACTION_BASE + 2,
             MODEL_KEY_ACTION_BASE + 3, MODEL_KEY_ACTION_BASE + 4, MODEL_KEY_ACTION_BASE + 5,
             MODEL_KEY_HOLD
@@ -1990,6 +2047,23 @@ public final class CarPlaySettingsUi {
                 m.setValue(pendingTouchpadMode);
                 this.models[i] = m;
                 touchpadModeModel = m;
+                return;
+            }
+            if (i == INDEX_WIRELESS_AA) {
+                if (this.models[i] != null) return;
+                final ChoiceModel m = new ChoiceModel(MODEL_WIRELESS_AA);
+                m.setChoiceListener(new DefaultChoiceListener() {
+                    public void itemSelected(int id, int value, int unused, int terminal) {
+                        try {
+                            int v = value != 0 ? 1 : 0;
+                            m.setValue(v);
+                            selectWirelessAa(v);
+                        } catch (Throwable t) { /* never into the HMI thread */ }
+                    }
+                });
+                m.setValue(pendingWirelessAa);
+                this.models[i] = m;
+                wirelessAaModel = m;
                 return;
             }
             if (i == INDEX_WIFI_INTERNET) {
@@ -2816,6 +2890,13 @@ public final class CarPlaySettingsUi {
             registerScreenView(screen, MODEL_WIRELESS_CARPLAY, wirelessItem);
             menu.addWithPosition(wirelessItem, pos++);
             wirelessCarPlayMenuItem = wirelessItem;
+
+            if (wirelessAaInstalled) {
+                MenuItemController wirelessAaItem = createCheckboxItem(terminal, MODEL_WIRELESS_AA,
+                    TEXT_WIRELESS_AA, TEXT_WIRELESS_AA_HINT, INTERNAL_ID_WIRELESS_AA);
+                registerScreenView(screen, MODEL_WIRELESS_AA, wirelessAaItem);
+                menu.addWithPosition(wirelessAaItem, pos++);
+            }
 
             MenuItemController usbItem = createCheckboxItem(terminal, MODEL_USB_CARPLAY,
                 TEXT_USB_CARPLAY, TEXT_USB_CARPLAY_HINT, INTERNAL_ID_USB_CARPLAY);

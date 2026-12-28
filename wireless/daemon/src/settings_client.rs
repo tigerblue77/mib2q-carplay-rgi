@@ -38,7 +38,8 @@ pub const SI_POL_WIRELESS_AA: u8 = 0x10;
 pub struct SettingsSnapshot {
     pub wireless_carplay: bool,
     /// Off unless the settings server says otherwise.
-    pub wireless_aa: bool,
+    /// `None` when the HMI has not said: it sends nothing before it has read its settings.
+    pub wireless_aa: Option<bool>,
     pub usb_carplay: bool,
     pub wifi_internet: bool,
     pub auto_connect: bool,
@@ -51,7 +52,7 @@ impl Default for SettingsSnapshot {
     fn default() -> Self {
         Self {
             wireless_carplay: true,
-            wireless_aa: false,
+            wireless_aa: None,
             usb_carplay: true,
             wifi_internet: false,
             auto_connect: true,
@@ -69,7 +70,7 @@ impl SettingsSnapshot {
             if let Some(v) = line.strip_prefix("wireless_carplay=") {
                 s.wireless_carplay = v.trim() != "0";
             } else if let Some(v) = line.strip_prefix("wireless_aa=") {
-                s.wireless_aa = v.trim() == "1";
+                s.wireless_aa = Some(v.trim() == "1");
             } else if let Some(v) = line.strip_prefix("usb_carplay=") {
                 s.usb_carplay = v.trim() != "0";
             } else if let Some(v) = line.strip_prefix("wifi_internet=") {
@@ -90,7 +91,7 @@ impl SettingsSnapshot {
         if self.wireless_carplay {
             flags |= SI_POL_WIRELESS;
         }
-        if self.wireless_aa {
+        if self.wireless_aa == Some(true) {
             flags |= SI_POL_WIRELESS_AA;
         }
         if self.usb_carplay {
@@ -157,6 +158,13 @@ fn read_snapshots<R: BufRead>(reader: &mut R, mut on_event: impl FnMut(SettingsE
     }
 }
 
+fn sync_android_auto_opt_in(enabled: bool) {
+    let path = std::path::Path::new(crate::aa_state::AA_OPT_IN_PATH);
+    if let Err(e) = crate::aa_state::sync_opt_in(enabled, path) {
+        crate::wlog!("[settings-client] cannot update {}: {e}", path.display());
+    }
+}
+
 pub fn start(policy: PolicySender) {
     let addr = std::env::var("CP_SETTINGS_ADDR")
         .ok()
@@ -191,7 +199,10 @@ pub fn start(policy: PolicySender) {
                     match event {
                         SettingsEvent::Snapshot(snap) => {
                             wifi_ie::set_wifi_internet_setting(snap.wifi_internet);
-                            policy.set_android_auto(snap.wireless_aa);
+                            policy.set_android_auto(snap.wireless_aa == Some(true));
+                            if let Some(enabled) = snap.wireless_aa {
+                                sync_android_auto_opt_in(enabled);
+                            }
                             if policy.set_standby(snap.standby) {
                                 crate::wlog!(
                                     "[settings-client] MMI power standby={}",
