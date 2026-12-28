@@ -2,6 +2,9 @@
 //! This crate is an offline prototype; authentication and CarPlay control follow.
 
 mod bt_reconnect;
+#[cfg(unix)]
+pub mod aa_bridge;
+pub mod aa_state;
 pub mod carplay_control;
 pub mod control;
 mod device_name;

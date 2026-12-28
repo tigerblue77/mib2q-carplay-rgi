@@ -282,6 +282,8 @@ fn main() -> std::io::Result<()> {
         }
         source
     };
+    #[cfg(unix)]
+    let gal_client = receiver_control.gal_client();
     let receiver = ReceiverWorker::new(receiver_control);
     // Reserve the transport before starting settings_client or advertising
     // wireless CarPlay. If another daemon owns the port, startup fails without
@@ -294,6 +296,14 @@ fn main() -> std::io::Result<()> {
         wifi_ie::sync_wan_dhcp_guard_on_qnx();
         WanDhcpGuardCleanup
     };
+    // Listens only while the settings server has wireless Android Auto on.
+    #[cfg(unix)]
+    let _aa_bridge = gal_client.and_then(|client| {
+        let state = receiver.android_auto();
+        wireless_daemon::aa_bridge::AaBridge::start(&config.ip_address, client, state)
+            .map_err(|error| wireless_daemon::wlog!("[aa-bridge] not started: {error}"))
+            .ok()
+    });
     wireless_daemon::settings_client::start(receiver.policy_sender());
     let tunnel_listener = match TcpListener::bind(TUNNEL_ADDR) {
         Ok(l) => {
