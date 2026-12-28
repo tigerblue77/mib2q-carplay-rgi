@@ -11,6 +11,7 @@ Technical documentation for the current implementation. For compatibility, insta
 | [Cluster and RGI](cluster-and-rgi/README.md) | Route guidance, maneuver graphics, HUD and telephony |
 | [AltScreen and video](altscreen-and-video/README.md) | Cluster video, rendering, input and frame pacing |
 | [Connect and USB](connect-and-usb/README.md) | Wired startup, reconnect and diagnostics |
+| [Android Auto](android-auto/README.md) | Optional cluster display hook for the stock receiver |
 | [Stock patches](stock-patches/README.md) | Exact binary changes, fingerprints and supported inputs |
 | [Build and deploy](build-and-deploy/README.md) | Toolchain, packaging, installation and recovery |
 | [CarPlay laboratory](carplay-lab/README.md) | Native iOS/QNX fixtures and validation procedures |
@@ -74,6 +75,9 @@ mindmap
     USB
       Wired sessions
       Reconnect
+    Android Auto
+      Cluster display
+      Firmware profiles
     MMI controls
       Touch cursor
       Console keys
@@ -133,6 +137,10 @@ mindmap
 - USB session: [USB and NCM Connect](connect-and-usb/USB_AND_NCM_CONNECT.md) · [Session Lifecycle](connect-and-usb/SESSION_LIFECYCLE.md) · [HMI Startup and Identity](connect-and-usb/HMI_STARTUP_AND_IDENTITY.md)
 - Replug recovery: [USB Replug Recovery](connect-and-usb/USB_REPLUG_RECOVERY.md) · [SI Stack and Replug Race](connect-and-usb/SI_STACK_AND_REPLUG_RACE.md)
 - Network and phone data: [PF Firewall](connect-and-usb/PF_FIREWALL.md) · [Vehicle Data To Phone](connect-and-usb/VEHICLE_DATA_TO_PHONE.md) · [Now Playing Cold Start](connect-and-usb/NOW_PLAYING_COLD_START.md)
+
+**🤖 Android Auto** · [overview](android-auto/README.md)
+
+- Cluster display: [Receiver profile for a firmware](android-auto/FIRMWARE_PORTING.md)
 
 **📶 Wireless CarPlay** · [overview](wireless-carplay/README.md)
 

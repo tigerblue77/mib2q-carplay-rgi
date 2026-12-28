@@ -576,6 +576,9 @@ mindmap
     USB
       Wired sessions
       Reconnect
+    Android Auto
+      Cluster display
+      Firmware profiles
     MMI controls
       Touch cursor
       Console keys
