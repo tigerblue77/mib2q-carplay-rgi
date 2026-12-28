@@ -32,6 +32,7 @@ The hook is a client of the renderer's video port, `127.0.0.1:19831`, with the s
 | `android_auto.on` and `aa_cluster.off` | `carplay_monitor.sh`, then `gal` without the hook |
 | Hook or monitor not installed | `gal` without the missing part |
 | The last `gal` died while loading the hook | `gal` without the hook, until the next reboot |
+| A session over Wi-Fi | Same as above, with one more library ([Wireless Android Auto](WIRELESS.md)) |
 
 For the last case the wrapper creates `/tmp/aa_hook.pending` before it starts `gal`, and the hook removes it once it is loaded. If `gal` is stopped before that point for another reason, the unit also stays on stock until the next reboot.
 
@@ -69,12 +70,13 @@ The log is `/tmp/aa_cluster_hook.log`.
 ## 🔧 Build and test
 
 ```sh
-./scripts/build_aa_hook.sh      # build/libaa_cluster_hook.so
+./scripts/build_aa_hook.sh      # build/libaa_cluster_hook.so and build/libaa_wireless.so
 sh scripts/test_aa_hook.sh      # host tests
 sh scripts/test_aa_startup.sh   # the wrapper, under each shell found
+sh scripts/test_aa_wireless.sh  # the wireless USB phone
 ```
 
-The build fails if the library exports anything other than the functions in `aa_hook/aa_hook.exports.map`.
+The build fails if a library exports anything other than the functions in its `.exports.map`.
 
 ## 🙏 Origin
 

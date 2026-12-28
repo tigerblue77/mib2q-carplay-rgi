@@ -5,7 +5,7 @@
 #
 #   /mnt/app/root/android_auto.on   without it: stock gal, nothing else runs
 #   /mnt/app/root/aa_cluster.off    guidance stays, no cluster display
-#   /tmp/aa_hook.pending            left by a gal that died while loading the hook:
+#   /tmp/aa_hook.pending            left by a gal that died while loading a library:
 #                                   stock gal until the next reboot
 #
 # Adapted from kamgurgul/mib2q-carplay (deploy/smartphone_integrator/aa_startup.sh).
@@ -45,18 +45,38 @@ else
     log "renderer monitor not installed"
 fi
 
+# Libraries to preload. Over Wi-Fi gal also needs the USB phone that stands for the connection;
+# smartphone_integrator's adapter says so with AA_WIRELESS_MODE=1. A cable session never loads it.
+LIBS=
+if [ "${AA_WIRELESS_MODE:-0}" = 1 ]; then
+    if [ -r "$H/libaa_wireless.so" ]; then
+        LIBS=$H/libaa_wireless.so
+    else
+        log "wireless library not installed, gal will find no phone"
+    fi
+fi
+
 HOOK=$H/libaa_cluster_hook.so
+CLUSTER=
 if [ -e "$MARKERS/aa_cluster.off" ]; then
     log "cluster display off"
 elif [ ! -r "$HOOK" ]; then
     log "cluster hook not installed"
+else
+    CLUSTER=1
+    LIBS=${LIBS:+$LIBS:}$HOOK
+fi
+
+if [ -z "$LIBS" ]; then
+    :
 elif [ -e "$PENDING" ]; then
-    log "the last gal died while loading the hook, stock gal until reboot"
+    log "the last gal died while loading a library, stock gal until reboot"
 elif ! { echo $$ > "$PENDING"; } 2>/dev/null; then
     log "cannot write $PENDING, stock gal"
 else
-    # The hook removes the file once it is loaded.
-    export AA_CLUSTER_HOOK=1 AA_HOOK_PENDING="$PENDING" LD_PRELOAD="$HOOK"
+    # The libraries remove the file once they are loaded.
+    [ -z "$CLUSTER" ] || export AA_CLUSTER_HOOK=1
+    export AA_HOOK_PENDING="$PENDING" LD_PRELOAD="$LIBS"
 fi
 
 run_gal "$@"
