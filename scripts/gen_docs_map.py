@@ -44,6 +44,9 @@ MAP = [
    ("Replug recovery", ["USB_REPLUG_RECOVERY", "SI_STACK_AND_REPLUG_RACE"]),
    ("Network and phone data", ["PF_FIREWALL", "VEHICLE_DATA_TO_PHONE", "NOW_PLAYING_COLD_START"]),
  ]),
+ ("android-auto", "Android Auto", "🤖", [
+   ("Cluster display", ["FIRMWARE_PORTING"]),
+ ]),
  ("wireless-carplay", "Wireless CarPlay", "📶", [
    ("Receiver and ownership", ["STOCK210_ARCHITECTURE", "STOCK210_RECEIVER_LIFECYCLE", "STOCK210_HU_TEST", "RECEIVER_START", "RECEIVER_BRIDGE", "DIO_OWNERSHIP", "SI_WIRELESS_EXTENSION_PLAN", "SI_MH2P_COMPARATIVE_RE", "SI_STAGE1_HU_TEST", "SI_STAGE2_OFFLINE"]),
    ("Bluetooth graft", ["BTSTACK_GRAFT", "GRAFT_INSERTION_PLAN", "GRAFT_LAUNCHER_LIFECYCLE", "RFCOMM_CHANNEL_LAYOUT", "RFCOMM_DUPLEX", "BLUETOOTH_DISCOVERY"]),
@@ -142,6 +145,7 @@ BRANCHES = {
     "cluster-and-rgi": ("Virtual Cockpit", "HUD", "Lane guidance"),
     "altscreen-and-video": ("AltScreen", "Cluster maps", "Video pacing"),
     "connect-and-usb": ("USB", "Wired sessions", "Reconnect"),
+    "android-auto": ("Android Auto", "Cluster display", "Firmware profiles"),
     "reference": ("MMI controls", "Touch cursor", "Console keys"),
     "stock-patches": ("Factory firmware", "AirPlay", "Audio driver"),
     "carplay-lab": ("CarPlay lab", "QNX emulator", "Media tests"),

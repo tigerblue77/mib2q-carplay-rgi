@@ -24,8 +24,16 @@ static unsigned last_present_slot;
 static unsigned transition_until_present, waiting_posts, waiting_before_deinit, waiting_stops;
 static int waiting_error;
 
+static int marker_at_init;
 OMX_ERRORTYPE OMX_Init(void) {
+    const char *marker = getenv("ALT_HW_ACTIVE");
     ++init_attempts;
+    if (marker) {
+        FILE *f = fopen(marker, "r");
+        int pid = 0;
+        marker_at_init = f && fscanf(f, "pid=%d", &pid) == 1 && pid == (int)getpid();
+        if (f) fclose(f);
+    }
     return OMX_ErrorInsufficientResources;
 }
 OMX_ERRORTYPE OMX_Deinit(void) { waiting_before_deinit=waiting_posts; return OMX_ErrorNone; }

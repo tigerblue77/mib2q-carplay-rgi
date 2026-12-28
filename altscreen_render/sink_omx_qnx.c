@@ -1333,6 +1333,26 @@ static int _TeardownOmxJoined(ScreenSink *me) {
     return 1;
 }
 
+/* "pid=<renderer>" from decoder start until its teardown has finished. The Android
+ * Auto hook reads it: gal's main-screen decoder waits (bounded) until this one has
+ * left the shared video core. A renderer that dies leaves a stale pid, never a block. */
+static void _DecoderMarker(int active) {
+    const char *path = getenv("ALT_HW_ACTIVE");
+    char text[32];
+    int fd, n;
+    if (!path || !*path) path = "/tmp/altscreen_render.hw_active";
+    if (!active) {
+        unlink(path);
+        return;
+    }
+    fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) return;
+    n = snprintf(text, sizeof(text), "pid=%d\n", (int)getpid());
+    if (write(fd, text, (size_t)n) != n)
+        fprintf(stderr, "altscreen_render[qnx]: decoder marker write FAILED\n");
+    close(fd);
+}
+
 static void _Teardown(ScreenSink *me, int destroyPresent) {
     pthread_mutex_lock(&me->lock);
     me->loaderReady = 0;
@@ -1341,6 +1361,7 @@ static void _Teardown(ScreenSink *me, int destroyPresent) {
      * posted RGBA frame: Java may still be switching away from plane 99. */
     if (!me->decoder && (!destroyPresent || !me->present) && !me->omxInitialized) {
         if (me->present) screen_egl_present_stop_loader(me->present);
+        _DecoderMarker(0);
         return;
     }
     if (me->coreFatal) {
@@ -1370,6 +1391,7 @@ static void _Teardown(ScreenSink *me, int destroyPresent) {
             av_sink_fatal_exit(86, reason);
         }
     }
+    _DecoderMarker(0);
     if (destroyPresent) _DestroyPresent(me);
     free(me->inBufs);        me->inBufs = NULL;        me->nInBufs = 0;
     free(me->outBufs);       me->outBufs = NULL;       me->nOutBufs = 0;
@@ -1427,6 +1449,7 @@ static int _StartDecoder(ScreenSink *me) {
     uint64_t begin = _NowMs(), sourcesReady;
     fprintf(stderr, "altscreen_render[qnx]: decoder start begin at %llu ms (present=%d)\n",
             (unsigned long long)begin, me->present != NULL);
+    _DecoderMarker(1);
     /* Previous teardown drained OMX callbacks (or exited on timeout) and set
      * callbacksClosing=1. Clear it before posting PRISM and waiting settleMs so
      * av_sink_loader_ready() lets Java switch VC to ctx 81 and stop Venc1 during
