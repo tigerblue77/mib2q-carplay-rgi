@@ -14,6 +14,7 @@ LAB = HERE.parents[2] / "build/mhi2q-lab"
 OUT = LAB / "engine"
 SOURCE = OUT / "qemu-9.1.0"
 BINARY = SOURCE / "build/qemu-system-arm"
+QEMU_IMG = SOURCE / "build/qemu-img"
 RELEASE = "qemu-9.1.0.tar.xz"
 SHA256 = "816b7022a8ba7c2ac30e2e0cf973e826f6bcc8505339603212c5ede8e94d7834"
 ENGINE = HERE / "engine"
@@ -95,7 +96,7 @@ def main():
                 env.update(AR="/usr/bin/ar", RANLIB="/usr/bin/ranlib")
             subprocess.run(cfg, env=env, cwd=build, check=True)
         default_jobs = "4" if sys.platform == "darwin" else str(min(os.cpu_count() or 8, 16))
-        subprocess.run(["ninja", "-j", os.environ.get("MHI2Q_BUILD_JOBS", default_jobs), "qemu-system-arm"],
+        subprocess.run(["ninja", "-j", os.environ.get("MHI2Q_BUILD_JOBS", default_jobs), "qemu-system-arm", "qemu-img"],
                        cwd=build, check=True)
         subprocess.run([BINARY, "--version"], check=True)
         print(f"{BINARY}\nSHA-256 {digest(BINARY)}")

@@ -66,6 +66,14 @@ The European trains have no pins in the repository yet. If you own one, record t
 
 The European profiles boot the ER app, HMI and system images. The boot image still comes from the October BSP, so its early services and `/config` are the MU1316 ones. No European kit has been booted yet. The wired, live and display profiles remain MU1316 only.
 
+## Persistent disk
+
+`fast` and `menu` map the stock partitions read-only from guest RAM, so nothing survives a reboot. [disk.py](disk.py) builds one raw disk image instead, with the app, system and persist volumes and an M.I.B. card as MBR partitions of types 177, 178, 179 and 6. The guest sees it as a USB disk. Killing QEMU then acts as a power cut: completed writes stay in the image, writes still in guest memory are lost.
+
+[qnx6.py](qnx6.py) reads these volumes on the host. It checks superblock checksums, block ranges and cross-linked blocks, picks the snapshot QNX would continue from, and returns the type, mode, owner, size and SHA-256 of every file. Its results on generated images match those of Linux's `qnx6` driver. It has not been compared with a stock image yet.
+
+`lab.sh build` now also builds `qemu-img`, which packs the card. No boot profile uses this disk yet.
+
 ## USB and vphone
 
 The default controller is OHCI, matching the driver in the menu kit. The same executable accepts `-M virt,mhi2q-ehci=on` for a receiver guest with an EHCI driver. It includes high-speed USB network descriptors and native polling on Darwin. The wired profile also enables the independent ChipIdea USB4 controller from the MHI2Q hardware emulator (W12 snapshot `5a32d180efca922990db7699e553cb89ed63a7c9`). It uses MMIO address `0x12530000` and IRQ 247. To check the device trees after building, run `python3 -m unittest tests.carplay_lab.mhi2q.test_engine` from the repository root.
