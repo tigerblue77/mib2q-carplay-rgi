@@ -418,3 +418,18 @@ The daemon's AirPlay endpoint also needs inbound WLAN firewall access. The
 separate offline profiles in `wireless/firewall` add the factory-style CarPlay
 TCP/UDP and mDNS rules ahead of the stock `uap0` quick block. They are not
 installed or syntax-checked on the head unit.
+
+## Android Auto bridge
+
+`aa_bridge.rs` is the Wi-Fi half of wireless Android Auto. The phone connects to
+port 5277 on the access point's address. The daemon asks `smartphone_integrator`
+to admit it under an `aa:` key, waits for the stock receiver `gal` to connect to
+`127.0.0.1:19822` through its USB shim, then copies bytes both ways.
+
+- It is off unless the settings server sends `wireless_aa=1`. While it is off,
+  neither port is open, and switching it off ends a running session.
+- A phone is refused when no Bluetooth handshake came first, and when
+  `smartphone_integrator` refuses it. A wired session always wins.
+- The bridge only runs with `CP_SI_CONTROL` set, because it cannot start `gal`
+  by itself.
+- The firewall profiles in `wireless/firewall/` do not open port 5277.

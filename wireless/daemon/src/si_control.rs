@@ -15,8 +15,11 @@ const SNAPSHOT: u8 = 2;
 const UPSERT: u8 = 3;
 const ACTIVATE: u8 = 4;
 const CANCEL: u8 = 5;
+const REMOVE: u8 = 6;
 const SET_POLICY: u8 = 9;
 const FORGET_PEER: u8 = 12;
+/// The phone runs Android Auto (`SI_FLAG_APP_GAL` in si/si_wire.h).
+const FLAG_APP_GAL: u8 = 0x10;
 
 #[derive(Debug, Clone, Copy)]
 struct Reply {
@@ -164,6 +167,9 @@ struct Client {
     path: PathBuf,
     daemon: u32,
     serial: Arc<Mutex<u32>>,
+    /// SI wants request numbers in order, and CarPlay and Android Auto ask
+    /// from different threads.
+    rpc: Arc<Mutex<()>>,
     wired: Arc<Mutex<WiredWatch>>,
 }
 impl Client {
@@ -183,6 +189,7 @@ impl Client {
             path,
             daemon,
             serial: Arc::new(Mutex::new(0)),
+            rpc: Arc::new(Mutex::new(())),
             wired: Arc::new(Mutex::new(WiredWatch::default())),
         })
     }
@@ -217,6 +224,10 @@ impl Client {
         peer: &PeerIdentity,
         budget: Duration,
     ) -> io::Result<Reply> {
+        let _rpc = self
+            .rpc
+            .lock()
+            .map_err(|_| invalid("SI request lock poisoned"))?;
         let request = {
             let mut counter = self
                 .serial
@@ -395,6 +406,12 @@ impl SiReceiverControl {
             watch_failed: false,
             last_policy: None,
         })
+    }
+    /// Admission for wireless Android Auto, over the same SI conversation.
+    pub fn gal_client(&self) -> SiGalClient {
+        SiGalClient {
+            client: self.client.clone(),
+        }
     }
     /// With no wireless admission nothing else talks to SI, so a wired-only
     /// session would end unseen. Read SI's snapshot for a key that names no
@@ -1071,12 +1088,144 @@ impl ReceiverControl for SiReceiverControl {
     }
 }
 
+/// Admission of wireless Android Auto phones. It shares the CarPlay side's
+/// `Client`, because SI follows one daemon epoch with growing request numbers.
+#[derive(Clone)]
+pub struct SiGalClient {
+    client: Client,
+}
+
+/// An admitted wireless Android Auto phone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GalActivation {
+    pub epoch: u64,
+    pub session: u32,
+    /// Busy answers before SI admitted it.
+    pub busy_retries: u32,
+}
+
+impl SiGalClient {
+    fn call(
+        &self,
+        operation: u8,
+        epoch: u64,
+        link: u32,
+        session: u32,
+        peer: &PeerIdentity,
+    ) -> io::Result<Reply> {
+        self.client.call_within_flags(
+            operation,
+            FLAG_APP_GAL,
+            epoch,
+            link,
+            session,
+            peer,
+            Duration::from_secs(5),
+        )
+    }
+
+    /// Announces the phone and activates it. A busy SI is asked again every
+    /// `retry_every` until `retry_for` has passed or `keep_trying` says no: it
+    /// answers busy while the last-used phone may still appear, while another
+    /// phone owns it, and while the previous receiver is exiting. A wired
+    /// session is not waited for. A phone that SI announced but did not
+    /// activate is removed again, or the HMI would offer it as a new device.
+    pub fn activate(
+        &self,
+        link: u32,
+        key: &str,
+        name: &str,
+        retry_for: Duration,
+        retry_every: Duration,
+        mut keep_trying: impl FnMut() -> bool,
+    ) -> io::Result<GalActivation> {
+        let peer = PeerIdentity {
+            key: key.into(),
+            name: name.into(),
+        };
+        let hello = self
+            .client
+            .call(HELLO, 0, link, 0, &peer)?;
+        if hello.wired_active {
+            return Err(io::Error::new(
+                io::ErrorKind::WouldBlock,
+                "SI busy (wired session active)",
+            ));
+        }
+        let started = Instant::now();
+        let mut busy_retries = 0;
+        let mut patiently = |operation| loop {
+            match self.call(operation, hello.epoch, link, 0, &peer) {
+                Err(error)
+                    if error.kind() == io::ErrorKind::WouldBlock
+                        && started.elapsed().saturating_add(retry_every) <= retry_for
+                        && keep_trying() =>
+                {
+                    busy_retries += 1;
+                    std::thread::sleep(retry_every);
+                }
+                result => return result,
+            }
+        };
+        let announced = patiently(UPSERT)?;
+        match patiently(ACTIVATE) {
+            Ok(active) => Ok(GalActivation {
+                epoch: hello.epoch,
+                session: active.session,
+                busy_retries,
+            }),
+            Err(error) => {
+                if let Err(left) = self.remove(hello.epoch, link, announced.session, key, name) {
+                    crate::wlog!("[si-control] refused Android Auto phone stays in SI: {left}");
+                }
+                Err(error)
+            }
+        }
+    }
+
+    /// Ends the phone's session and drops its device. REMOVE and not CANCEL:
+    /// the stock HMI reconnects an idle device on its own and would push a
+    /// wired phone out. Not FORGET_PEER either, which also erases what the
+    /// policy knows about the phone.
+    pub fn remove(
+        &self,
+        epoch: u64,
+        link: u32,
+        session: u32,
+        key: &str,
+        name: &str,
+    ) -> io::Result<()> {
+        let peer = PeerIdentity {
+            key: key.into(),
+            name: name.into(),
+        };
+        match self.call(REMOVE, epoch, link, session, &peer) {
+            Err(error) if error.kind() == io::ErrorKind::InvalidData => {
+                // A failed ACTIVATE can move SI's session on: read it and repeat.
+                let current = self.client.call(SNAPSHOT, epoch, link, 0, &peer)?.session;
+                if current == session {
+                    return Err(error);
+                }
+                self.call(REMOVE, epoch, link, current, &peer).map(|_| ())
+            }
+            result => result.map(|_| ()),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub enum ConfiguredReceiverControl {
     Standalone(LoopbackReceiverControl),
     Si(SiReceiverControl),
 }
 impl ConfiguredReceiverControl {
+    /// None without smartphone_integrator, which wireless Android Auto needs.
+    pub fn gal_client(&self) -> Option<SiGalClient> {
+        match self {
+            Self::Si(control) => Some(control.gal_client()),
+            Self::Standalone(_) => None,
+        }
+    }
     pub fn from_env(airplay_port: u32) -> io::Result<Self> {
         match std::env::var("CP_SI_CONTROL") {
             Ok(path) if !path.is_empty() => {

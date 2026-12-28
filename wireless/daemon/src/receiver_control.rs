@@ -4,6 +4,7 @@
 //! the same port sent in CarPlayStartSession. The bridge checks that port and
 //! fails closed when the receiver or its QNX lifecycle is not ready.
 
+use crate::aa_state::AaState;
 use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, SocketAddrV4, TcpStream};
@@ -704,6 +705,7 @@ pub struct PolicySender {
     commands: Sender<Command>,
     standby: Arc<AtomicBool>,
     standby_wake_epoch: Arc<AtomicU32>,
+    android_auto: Arc<AaState>,
 }
 
 impl PolicySender {
@@ -715,6 +717,10 @@ impl PolicySender {
             self.standby_wake_epoch.fetch_add(1, Ordering::AcqRel);
         }
         prev != standby
+    }
+
+    pub fn set_android_auto(&self, enabled: bool) {
+        self.android_auto.set_enabled(enabled);
     }
 
     pub fn set_policy(&self, flags: u8) {
@@ -760,6 +766,7 @@ pub struct ReceiverWorker {
     wakes: Receiver<()>,
     standby: Arc<AtomicBool>,
     standby_wake_epoch: Arc<AtomicU32>,
+    android_auto: Arc<AaState>,
 }
 
 impl ReceiverWorker {
@@ -1324,6 +1331,7 @@ impl ReceiverWorker {
             wakes,
             standby: Arc::new(AtomicBool::new(false)),
             standby_wake_epoch: Arc::new(AtomicU32::new(0)),
+            android_auto: Arc::default(),
         }
     }
 
@@ -1332,6 +1340,7 @@ impl ReceiverWorker {
             commands: self.commands.clone(),
             standby: self.standby.clone(),
             standby_wake_epoch: self.standby_wake_epoch.clone(),
+            android_auto: self.android_auto.clone(),
         }
     }
 
@@ -1339,6 +1348,10 @@ impl ReceiverWorker {
     /// DNS-SD probes, RFCOMM admission) must not spawn dio_manager with uap0 down.
     pub fn is_standby(&self) -> bool {
         self.standby.load(Ordering::Acquire)
+    }
+
+    pub fn android_auto(&self) -> Arc<AaState> {
+        self.android_auto.clone()
     }
 
     pub fn standby_flag(&self) -> Arc<AtomicBool> {
@@ -1663,7 +1676,7 @@ mod tests {
             active_media_peer:Arc::new(std::sync::Mutex::new(None)),
             events,peeked:std::sync::Mutex::new(None),renamed_peers,forgotten_peers,wakes,
             standby:Arc::new(AtomicBool::new(false)),
-            standby_wake_epoch:Arc::new(AtomicU32::new(0)),thread:None};
+            standby_wake_epoch:Arc::new(AtomicU32::new(0)),android_auto:Arc::default(),thread:None};
         tx.send((7,2,0,vec![1])).unwrap();tx.send((7,3,0,vec![2])).unwrap();
         assert_eq!(worker.try_outgoing(),Some((7,vec![2])));
         tx.send((7,3,0,vec![3])).unwrap();worker.delivery_epoch.store(4,Ordering::Release);

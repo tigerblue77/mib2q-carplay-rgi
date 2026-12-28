@@ -108,7 +108,7 @@ production remains 10. See the linked implementation record for exact boundaries
 
 ## Wireless Android Auto
 
-A phone can also run Android Auto (native app 1, `gal`) over Wi-Fi. It is off unless the daemon sends `SI_POL_WIRELESS_AA` with `SI_SET_POLICY`, which this repository's daemon does not do yet.
+A phone can also run Android Auto (native app 1, `gal`) over Wi-Fi. It is off unless the daemon sends `SI_POL_WIRELESS_AA` with `SI_SET_POLICY`; the daemon does so when the settings server sends `wireless_aa=1`.
 
 | Step | What happens |
 | --- | --- |
