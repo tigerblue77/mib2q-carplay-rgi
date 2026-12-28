@@ -9,7 +9,7 @@
 //! Off by default. While it is off nothing listens on either port. A phone that
 //! did not go through the Bluetooth handshake first is refused.
 
-use crate::aa_state::AaState;
+use crate::aa_state::{AA_TCP_PORT, AaState};
 use crate::si_control::SiGalClient;
 use std::io::{self, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -17,7 +17,6 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-pub const AA_TCP_PORT: u16 = 5277;
 /// Same value as `AA_WIRELESS_PORT_DEFAULT` in `aa_wireless/usb_over_tcp.c`.
 pub const AA_GAL_BRIDGE_PORT: u16 = 19822;
 
@@ -254,6 +253,7 @@ fn serve_phone(phone: TcpStream, gals: &TcpListener, client: &SiGalClient, gate:
         }
         Err(error) => {
             crate::wlog!("[aa-bridge] SI refused the phone: {error}");
+            gate.state.note_refusal(error.kind());
             return;
         }
     };
