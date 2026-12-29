@@ -60,27 +60,15 @@ impl Car {
     }
 
     fn raw(&self, request: &str) -> (u16, Vec<u8>) {
-        let mut stream = TcpStream::connect(&self.address).unwrap();
-        stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
-        stream.write_all(request.as_bytes()).unwrap();
-        let mut answer = Vec::new();
-        stream.read_to_end(&mut answer).unwrap();
-        let end = answer.windows(4).position(|four| four == b"\r\n\r\n").unwrap();
-        let head = String::from_utf8(answer[..end].to_vec()).unwrap();
-        (head[9..12].parse().unwrap(), answer[end + 4..].to_vec())
+        raw(&self.address, request)
     }
 
     fn ask(&self, method: &str, path: &str, session: &str, body: &str) -> (u16, String) {
-        let (status, body) = self.bytes(method, path, session, body);
-        (status, String::from_utf8(body).unwrap())
+        request(&self.address, method, path, session, body)
     }
 
     fn bytes(&self, method: &str, path: &str, session: &str, body: &str) -> (u16, Vec<u8>) {
-        self.raw(&format!(
-            "{method} {path} HTTP/1.1\r\nHost: {}\r\nX-Session: {session}\r\nContent-Length: {}\r\n\r\n{body}",
-            self.address,
-            body.len()
-        ))
+        self.raw(&head(&self.address, method, path, session, body))
     }
 
     fn report(&self, session: &str) -> String {
@@ -94,6 +82,29 @@ impl Car {
         }
         panic!("the report does not end");
     }
+}
+
+fn raw(address: &str, request: &str) -> (u16, Vec<u8>) {
+    let mut stream = TcpStream::connect(address).unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut answer = Vec::new();
+    stream.read_to_end(&mut answer).unwrap();
+    let end = answer.windows(4).position(|four| four == b"\r\n\r\n").unwrap();
+    let head = String::from_utf8(answer[..end].to_vec()).unwrap();
+    (head[9..12].parse().unwrap(), answer[end + 4..].to_vec())
+}
+
+fn head(address: &str, method: &str, path: &str, session: &str, body: &str) -> String {
+    format!(
+        "{method} {path} HTTP/1.1\r\nHost: {address}\r\nX-Session: {session}\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+fn request(address: &str, method: &str, path: &str, session: &str, body: &str) -> (u16, String) {
+    let (status, body) = raw(address, &head(address, method, path, session, body));
+    (status, String::from_utf8(body).unwrap())
 }
 
 impl Drop for Car {
@@ -137,6 +148,33 @@ fn a_phone_with_the_code_downloads_a_report() {
 }
 
 #[test]
+fn the_menu_shows_and_changes_its_settings() {
+    let mut car = Car::start("settings", "127.0.0.1:0");
+    let code = car.open();
+    let (_, session) = car.ask("POST", "/api/login", "", &code);
+    let answer = |car: &mut Car, question: &str, rows: &str| {
+        assert_eq!(car.said(), question);
+        car.menu.get_mut().write_all(format!("{rows}rows=end\n").as_bytes()).unwrap();
+    };
+    std::thread::scope(|scope| {
+        let (address, session) = (car.address.clone(), session.clone());
+        let phone = scope.spawn(move || {
+            let ask = |method: &str, body: &str| request(&address, method, "/api/settings", &session, body);
+            [ask("GET", ""), ask("POST", "7=2"), ask("POST", "7=2\nreport"), ask("GET", "")]
+        });
+        answer(&mut car, "settings", "row=section\t\u{c9}cran\nrow=7\t1\t0\tA\t\tB\tC\tD\n");
+        answer(&mut car, "set 7 2", "row=7\t1\t2\tA\t\tB\tC\tD\n");
+        answer(&mut car, "settings", "");
+        let [all, changed, refused, none] = phone.join().unwrap();
+        assert_eq!(all, (200, "section\t\u{c9}cran\n7\t1\t0\tA\t\tB\tC\tD\n".into()));
+        assert_eq!(changed, (200, "7\t1\t2\tA\t\tB\tC\tD\n".into()));
+        assert_eq!(refused.0, 400);
+        assert_eq!(none, (200, String::new()));
+    });
+    assert_eq!(car.ask("GET", "/api/settings", &session, "").0, 504);
+}
+
+#[test]
 fn nothing_without_the_code() {
     let mut car = Car::start("refused", "127.0.0.1:0");
     let code = car.open();
@@ -147,7 +185,7 @@ fn nothing_without_the_code() {
     assert_eq!(car.raw(&"GET / HTTP/1.1\r\nHost: evil.example\r\n\r\n".to_string()).0, 421);
     let form = format!("POST /api/login HTTP/1.1\r\nHost: {host}\r\nContent-Length: 6\r\n\r\n{code}");
     assert_eq!(car.raw(&form).0, 403);
-    for (method, path) in [("GET", "/api/status"), ("POST", "/api/report"), ("GET", "/api/report.zip"), ("POST", "/api/close"), ("GET", "/etc/passwd")] {
+    for (method, path) in [("GET", "/api/status"), ("GET", "/api/settings"), ("POST", "/api/settings"), ("POST", "/api/report"), ("GET", "/api/report.zip"), ("POST", "/api/close"), ("GET", "/etc/passwd")] {
         for session in ["", "0123456789abcdef0123456789abcdef"] {
             assert_eq!(car.ask(method, path, session, "").0, 403, "{method} {path}");
         }

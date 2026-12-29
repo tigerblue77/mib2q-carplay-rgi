@@ -6,6 +6,8 @@
  *                        open\n, close\n  the page for the phone
  *   from the companion   report=WORD\n    busy, saved, no_card or failed
  *                        page=WORD\n      "open ADDRESS CODE", closed, no_hotspot or failed
+ *                        settings\n       answered by PhoneSettings.describe()
+ *                        set ID VALUE\n   the same, after the change
  *
  * One client at a time: a second one waits until the first is gone. The HMI thread never writes to
  * the socket, a timer thread does.
@@ -146,13 +148,13 @@ public final class CompanionServer {
                         out.write((line + "\n").getBytes("UTF-8"));
                         out.flush();
                     } catch (Throwable t) {
-                        Log.w(TAG, line + ": " + t);
+                        Log.w(TAG, "send: " + t);
                         onError.run();
                     }
                 }
             }, 0L);
         } catch (Throwable t) {
-            Log.w(TAG, line + ": " + t);
+            Log.w(TAG, "send: " + t);
             onError.run();
         }
     }
@@ -225,6 +227,11 @@ public final class CompanionServer {
             setReport("busy".equals(word) ? REPORT_BUSY
                 : "saved".equals(word) ? REPORT_SAVED
                 : "no_card".equals(word) ? REPORT_NO_CARD : REPORT_FAILED);
+        } else if ("settings".equals(line)) {
+            settings(-1, -1);
+        } else if (line.startsWith("set ")) {
+            int space = line.indexOf(' ', 4);
+            settings(Integer.parseInt(line.substring(4, space)), Integer.parseInt(line.substring(space + 1)));
         } else if (line.startsWith("page=open ")) {
             String text = line.substring("page=open ".length());
             int space = text.indexOf(' ');
@@ -237,6 +244,23 @@ public final class CompanionServer {
             setPage("closed".equals(word) ? PAGE_CLOSED
                 : "no_hotspot".equals(word) ? PAGE_NO_HOTSPOT : PAGE_FAILED);
         }
+    }
+
+    private void settings(final int id, final int value) {
+        final Runnable ignore = new Runnable() { public void run() { } };
+        boolean posted = CarPlaySettingsUi.runOnHmiThread(new Runnable() {
+            public void run() {
+                String rows = "rows=end";
+                try {
+                    if (id >= 0) Log.i(TAG, "phone sets " + id + " to " + value + ": " + PhoneSettings.set(id, value));
+                    rows = PhoneSettings.describe();
+                } catch (Throwable t) {
+                    Log.w(TAG, "settings: " + t);       // never into the HMI thread
+                }
+                send(rows, ignore);
+            }
+        });
+        if (!posted) send("rows=end", ignore);
     }
 
     private static void pause(long ms) {

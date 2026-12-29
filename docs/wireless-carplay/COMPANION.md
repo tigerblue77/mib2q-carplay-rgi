@@ -14,10 +14,11 @@ _What the CarPlay menu cannot do from the HMI's Java, and the page for the phone
 |---|---|---|
 | `report` | `report=busy`, `saved`, `no_card`, `failed` | Save a bug report |
 | `open`, `close` | `page=open ADDRESS CODE`, `closed`, `no_hotspot`, `failed` | Phone access |
+| `row=...` for each row, `rows=end` | `settings`, `set ID VALUE` | The settings on the page |
 
 ## 🔐 Phone access
 
-The driver presses "Phone access" on the MMI. The row then shows an address and a code of six digits. A phone on the car's Wi-Fi opens the address, enters the code, and can create a bug report and download it. Nothing listens before that.
+The driver presses "Phone access" on the MMI. The row then shows an address and a code of six digits. A phone on the car's Wi-Fi opens the address, enters the code, and can change the CarPlay settings, create a bug report and download it. Nothing listens before that.
 
 | Risk | What limits it |
 |---|---|
@@ -29,6 +30,14 @@ The driver presses "Phone access" on the MMI. The row then shows an address and 
 | Personal data | The report is the public part only, cleaned by the same script. Crash dumps stay on the unit. |
 
 It is plain HTTP: a certificate for a local address would only give a warning on the phone. Someone who knows the Wi-Fi password and records the traffic could read the code and the report. The page shows no password and no key.
+
+## ⚙️ Settings on the phone
+
+The page has no list of settings. `PhoneSettings.java` reads the rows of the menu on the MMI, with their labels, hints, choices and values, and the page draws them in the car's language. A row added to `CarPlaySettingsUi` is on the page too.
+
+A change goes through `ChoiceModel.itemSelected`, like a press on the MMI, on the HMI's own thread. The menu stays the only one that stores and applies a setting. It refuses an unknown row, a value that is not one of the choices, and a row that is greyed out. It answers with all the rows, so the page always shows what the car has.
+
+Wireless CarPlay, wired CarPlay and internet over Wi-Fi stay on the MMI only (`MMI_ONLY`): they could cut the phone off from the page. The rows exist once CarPlay settings have been opened on the MMI, which the driver does to open the page.
 
 ## 📥 The report for the phone
 

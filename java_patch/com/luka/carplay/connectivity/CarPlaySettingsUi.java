@@ -1387,21 +1387,26 @@ public final class CarPlaySettingsUi {
 
     /** Called by CompanionServer, from any thread, when a report or the page for the phone changes. */
     static void requestCompanionSync() {
+        if (reportMenuItem == null) return;
+        runOnHmiThread(new Runnable() {
+            public void run() { syncCompanionRows(); }
+        });
+    }
+
+    /** False when there is no HMI thread yet. */
+    static boolean runOnHmiThread(Runnable task) {
         try {
-            if (reportMenuItem == null) return;
             IFrameworkAccess f = fw;
             if (f == null) f = lastFactoryFw;
             EventDispatcher dispatcher = (f != null && f.getHMIService() != null)
                 ? f.getHMIService().getEventDispatcher() : null;
-            if (dispatcher == null) return;
-            if (dispatcher.isDispatchThread()) {
-                syncCompanionRows();
-            } else {
-                dispatcher.postEvent(new RunnableEvent(new Runnable() {
-                    public void run() { syncCompanionRows(); }
-                }));
-            }
-        } catch (Throwable t) { /* ignore */ }
+            if (dispatcher == null) return false;
+            if (dispatcher.isDispatchThread()) task.run();
+            else dispatcher.postEvent(new RunnableEvent(task));
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     /** HMI thread only. The hint of each row tells how it goes. */
@@ -2881,6 +2886,11 @@ public final class CarPlaySettingsUi {
                 }
             );
             buildMainSettingsItems(screen, menu, terminal, nav);
+            try {
+                PhoneSettings.menuBuilt(this.getFramework().getHMIService(), new PhoneSettings.Texts() {
+                    public String getText(int id) { return Factory.this.getText(id); }
+                }, menu.getChildren());
+            } catch (Throwable t) { /* the page for the phone then shows no settings */ }
         }
 
         private void buildMainSettingsItems(AbstractScreenWidget screen, MenuController menu,

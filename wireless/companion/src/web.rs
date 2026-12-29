@@ -9,7 +9,7 @@ use crate::report;
 use std::io::{ErrorKind, Result};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{Builder, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -19,13 +19,20 @@ const PORT: u16 = 8080;
 const WIRELESS_ENV: &str = "/mnt/persist/carplay/wireless_carplay.env";
 const USUAL_ADDRESS: &str = "10.173.189.1";
 const CONNECTIONS: usize = 8;
+const SETTINGS_BYTES: usize = 64 * 1024;
 const POLL: Duration = Duration::from_millis(100);
+/// The menu answers from the HMI's own thread, which is sometimes busy.
+const MENU_ANSWER: Duration = Duration::from_secs(5);
 
 pub struct Web {
     report_script: String,
-    /// Tells the menu: `open ADDRESS CODE`, `closed`, `no_hotspot` or `failed`.
+    /// Sends a line to the menu.
     tell: Box<dyn Fn(&str) + Send + Sync>,
     state: Mutex<State>,
+    /// One question to the menu at a time.
+    asking: Mutex<()>,
+    settings: Mutex<Settings>,
+    answered: Condvar,
     server: Mutex<Option<JoinHandle<()>>>,
     connections: AtomicUsize,
 }
@@ -35,6 +42,15 @@ struct State {
     access: Option<Access>,
     address: String,
     report: Report,
+}
+
+/// The rows of the CarPlay menu, as the menu last sent them. It is the only one that stores and
+/// checks a setting; here they only pass through.
+#[derive(Default)]
+struct Settings {
+    receiving: String,
+    rows: String,
+    answers: u32,
 }
 
 #[derive(Default)]
@@ -52,6 +68,9 @@ impl Web {
             report_script,
             tell: Box::new(tell),
             state: Mutex::default(),
+            asking: Mutex::default(),
+            settings: Mutex::default(),
+            answered: Condvar::new(),
             server: Mutex::default(),
             connections: AtomicUsize::new(0),
         })
@@ -63,7 +82,7 @@ impl Web {
             let mut state = self.state();
             let address = state.address.clone();
             state.access = state.access.take().filter(|access| access.is_open(Instant::now()));
-            state.access.as_ref().map(|access| format!("open {address} {}", access.code()))
+            state.access.as_ref().map(|access| format!("page=open {address} {}", access.code()))
         };
         if let Some(text) = open {
             return (self.tell)(&text);
@@ -75,7 +94,7 @@ impl Web {
             Ok(started) => *server = Some(started),
             Err(error) => {
                 eprintln!("[companion] page: {error}");
-                let word = if error.kind() == ErrorKind::AddrNotAvailable { "no_hotspot" } else { "failed" };
+                let word = if error.kind() == ErrorKind::AddrNotAvailable { "page=no_hotspot" } else { "page=failed" };
                 (self.tell)(word);
             }
         }
@@ -83,6 +102,33 @@ impl Web {
 
     pub fn close(&self) {
         self.state().access = None; // the server thread sees it and says "closed"
+    }
+
+    /// A line of the menu's answer to `settings` or `set`.
+    pub fn settings_row(&self, line: &str) {
+        let mut settings = self.settings.lock().unwrap();
+        if line == "rows=end" {
+            settings.rows = std::mem::take(&mut settings.receiving);
+            settings.answers = settings.answers.wrapping_add(1);
+            self.answered.notify_all();
+        } else if let Some(row) = line.strip_prefix("row=")
+            && settings.receiving.len() < SETTINGS_BYTES
+        {
+            settings.receiving.push_str(row);
+            settings.receiving.push('\n');
+        }
+    }
+
+    /// Asks the menu and waits for its rows.
+    fn ask_settings(&self, question: &str) -> Option<String> {
+        let _one = self.asking.lock().unwrap();
+        let mut settings = self.settings.lock().unwrap();
+        settings.receiving.clear();
+        let before = settings.answers;
+        (self.tell)(question);
+        let (settings, waited) =
+            self.answered.wait_timeout_while(settings, MENU_ANSWER, |settings| settings.answers == before).unwrap();
+        (!waited.timed_out()).then(|| settings.rows.clone())
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -94,7 +140,7 @@ impl Web {
         listener.set_nonblocking(true)?;
         let address = listener.local_addr()?.to_string();
         let access = Access::open(Instant::now())?;
-        let text = format!("open {address} {}", access.code());
+        let text = format!("page=open {address} {}", access.code());
         *self.state() = State { access: Some(access), address, report: Report::None };
         let web = Arc::clone(self);
         let server = Builder::new().name("page".into()).spawn(move || web.serve(&listener));
@@ -113,7 +159,7 @@ impl Web {
             }
         }
         *self.state() = State::default();
-        (self.tell)("closed");
+        (self.tell)("page=closed");
     }
 
     fn receive(self: &Arc<Self>, stream: TcpStream, from: SocketAddr) {
@@ -162,8 +208,8 @@ impl Web {
             let mut state = self.state();
             match state.access.as_mut() {
                 Some(access) if access.allows(&session, now) => {
-                    // The page asks for the status by itself: that is not someone using it.
-                    if path != "/api/status" {
+                    // The page asks for these by itself: that is not someone using it.
+                    if !matches!((method.as_str(), path.as_str()), ("GET", "/api/status" | "/api/settings")) {
                         access.used(now);
                     }
                 }
@@ -178,6 +224,11 @@ impl Web {
                 let word = self.state().report.word();
                 request.reply_text(200, &format!("report={word}\n"))
             }
+            ("GET", "/api/settings") => self.settings(request, "settings"),
+            ("POST", "/api/settings") => match change(&request.text(32)?) {
+                Some(line) => self.settings(request, &line),
+                None => request.reply_text(400, "not a setting"),
+            },
             ("POST", "/api/report") => self.start_report(request),
             ("GET", "/api/report.zip") => {
                 let zip = match &self.state().report {
@@ -207,6 +258,13 @@ impl Web {
         match login {
             Login::Accepted(session) => request.reply_text(200, &session),
             Login::Refused(left) => request.reply_text(403, &format!("tries={left}")),
+        }
+    }
+
+    fn settings(&self, request: &Request, question: &str) -> Result<()> {
+        match self.ask_settings(question) {
+            Some(rows) => request.reply_text(200, &rows),
+            None => request.reply_text(504, "the menu does not answer"),
         }
     }
 
@@ -246,6 +304,13 @@ impl Report {
     }
 }
 
+/// `ID=VALUE` from the page. The menu decides whether that setting can take that value.
+fn change(text: &str) -> Option<String> {
+    let (id, value) = text.split_once('=')?;
+    let (id, value): (u32, u8) = (id.parse().ok()?, value.parse().ok()?);
+    Some(format!("set {id} {value}"))
+}
+
 fn address() -> String {
     std::env::var("CP_PAGE_ADDR").unwrap_or_else(|_| {
         let env = std::fs::read_to_string(WIRELESS_ENV).unwrap_or_default();
@@ -265,6 +330,14 @@ fn hotspot(env: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_change_is_two_numbers() {
+        assert_eq!(change("2500514=2").unwrap(), "set 2500514 2");
+        for bad in ["", "2500514", "=1", "1=", "1=-1", "1=2=3", "1=2\nreport", "a=1", "1=256", "99999999999=1"] {
+            assert!(change(bad).is_none(), "{bad}");
+        }
+    }
 
     #[test]
     fn only_a_private_address_is_taken_from_the_wireless_settings() {
