@@ -196,6 +196,8 @@ for group in "${SELECTED_GROUPS[@]}"; do
             done
             ;;
         installer)
+            run_step "test_stage_check" python3 -m unittest tests.test_stage_check
+            run_step "test_release_signature" python3 -m unittest tests.test_release_signature
             run_step "test_install_power_cut" python3 tests/test_install_power_cut.py
             run_step "test_usb_replug_bundle" bash scripts/test_usb_replug_bundle.sh
             run_step "test_usb_replug_recovery" bash scripts/test_usb_replug_recovery.sh

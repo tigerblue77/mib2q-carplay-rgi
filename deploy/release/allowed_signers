@@ -1,0 +1,3 @@
+# Who may sign a release, in the format of ssh-keygen(1), ALLOWED SIGNERS. Until there is a key here,
+# releases are not signed. One line per key, "release" first:
+# release namespaces="mib2q-carplay-release" ssh-ed25519 AAAA...

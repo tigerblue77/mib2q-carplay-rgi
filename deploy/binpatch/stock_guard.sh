@@ -57,7 +57,7 @@ clean_leftovers() {
     for _d in $_a/root $_a/root/hooks $_a/root/hooks/mfi $_a/root/si-wireless $_a/eso/bin/apps $_a/eso/lib \
               $_a/eso/hmi/lsd/jars $_a/eso/hmi/lsd/images $_a/eso/hmi/lsd/images/HMIEarlyAppsEvoHigh \
               $_a/armle/lib/dll $_a/armle/usr/sbin $_e $_e/boot $_e/scripts $_e/eso/production $_e/acdb/mmx2_8064; do
-        for _l in $_d/*.carplay-new $_d/*.carplay-new.* $_d/*.carplay-chk $_d/*.carplay-prev8.* \
+        for _l in $_d/*.carplay-staged $_d/*.carplay-new $_d/*.carplay-new.* $_d/*.carplay-chk $_d/*.carplay-prev8.* \
                   $_d/*.carplay-stock.tmp.* $_d/*.carplay-stock.repair.* $_d/.carplay-stock-train.tmp.* \
                   $_d/*.carplay-tmp.* $_d/*.carplay-scaf.* $_d/*.carplay-clean.*; do
             [ -f "$_l" ] || continue
@@ -120,7 +120,7 @@ repair_legacy_si_stock() {
     _rtmp=$SI_BIN.carplay-stock.repair.$$
     rm -f "$_rtmp"
     if "$mp" -X heapsize=32M "$RES/stock_guard.py" --repair-legacy-si-stock "$SI_BIN" "$_rtmp" &&
-       chmod 755 "$_rtmp" && mv -f "$_rtmp" "$SI_BIN.carplay-stock"; then
+       chmod 755 "$_rtmp" && sync && mv -f "$_rtmp" "$SI_BIN.carplay-stock"; then
         echo "  repaired legacy 4-byte stock backup $SI_BIN.carplay-stock to pure stock"
         return 0
     fi
@@ -152,7 +152,8 @@ check_stock() {
 
 record_train() {
     [ -e "$STOCK_TRAIN" ] && return 0
-    printf '%s\n' "$TRAIN" > "$STOCK_TRAIN.tmp.$$" &&
+    # An empty mark after a power cut would refuse every later install and uninstall.
+    printf '%s\n' "$TRAIN" > "$STOCK_TRAIN.tmp.$$" && sync &&
         mv -f "$STOCK_TRAIN.tmp.$$" "$STOCK_TRAIN" && return 0
     rm -f "$STOCK_TRAIN.tmp.$$"
     echo "FAILED: could not record firmware train for stock backups"

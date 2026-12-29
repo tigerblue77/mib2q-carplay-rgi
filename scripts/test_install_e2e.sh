@@ -49,6 +49,8 @@ unit() {   # unit [stock SI file] [stock deva size]: a fresh fake unit, BOTH jar
     cp "${2:-$US_DEVA}" "$U/mnt/app/armle/lib/dll/deva-ctrl-qc.so"
     echo old > "$U/$JARS/carplay_hook.jar"; echo old > "$U/$JARS/carplay_hook_cn.jar"
     cp -R "$MOD" "$T/mod"
+    rm -f "$T/mod/carplay/manifest.sha256"   # this test replaces files on the card
+    cp "$ROOT/deploy/binpatch/stage_check.py" "$T/mod/carplay/"
     # the installer, carplay.env and startup are sources: test the checked-in ones, binaries come from the stage
     cp "$ROOT/deploy/smartphone_integrator/carplay.env" "$T/mod/carplay/root/mnt/app/root/hooks/carplay.env"
     cp "$ROOT/deploy/smartphone_integrator/carplay_startup.sh" "$T/mod/carplay/root/mnt/app/root/hooks/carplay_startup.sh"
