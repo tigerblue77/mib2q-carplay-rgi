@@ -40,7 +40,7 @@ EOF
 
 fail() { echo "FAIL ($1): $2"; exit 1; }
 shells=
-for s in /usr/bin/pdksh "$(command -v pdksh 2>/dev/null)" /bin/ksh /bin/mksh "$(command -v mksh 2>/dev/null)" /bin/dash /bin/sh; do
+for s in ${CARPLAY_TEST_SHELLS:-/usr/bin/pdksh "$(command -v pdksh 2>/dev/null)" /bin/ksh /bin/mksh "$(command -v mksh 2>/dev/null)" /bin/dash /bin/sh}; do
     [ -x "$s" ] && case " $shells " in *" $s "*) ;; *) shells="$shells $s" ;; esac
 done
 for sh in $shells; do

@@ -7,7 +7,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 fail() { echo "FAIL ($1): $2"; exit 1; }
 shells=
-for s in /usr/bin/pdksh /bin/ksh /bin/mksh "$(command -v mksh 2>/dev/null)" /bin/dash /bin/sh; do [ -x "$s" ] && shells="$shells $s"; done
+for s in ${CARPLAY_TEST_SHELLS:-/usr/bin/pdksh /bin/ksh /bin/mksh "$(command -v mksh 2>/dev/null)" /bin/dash /bin/sh}; do [ -x "$s" ] && shells="$shells $s"; done
 for sh in $shells; do
     rm -rf "$T/card" "$T/src"; mkdir -p "$T/card" "$T/src"
     cp -R "$ROOT/logging_MoreIncredibleBash/mod" "$T/card/"

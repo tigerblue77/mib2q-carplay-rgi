@@ -43,6 +43,7 @@ The BSP client libraries (`libscreen`, `libEGL`, `libGLESv2`, `libOmxCore`) expo
 | `scripts/build_renderers.sh [grid]` | `maneuver_render/`, `altscreen_render/`, `common/` | `build/maneuver_render`, `build/altscreen_render` (+ `build/libmaneuver_scene.a`) | The `grid` argument adds `-DCR_DEBUG_GRID` to the maneuver build. |
 | `scripts/apac_flags.sh` | — | — | The single source of the APAC compiler flags. The hook core and `apac_decoder/bench/build_qnx_bench.sh` both source it. |
 | `scripts/test_all.sh [--fast] [group ...]` | Entire repository (`checks`, `amp`, `hook`, `renderers`, `java`, `wireless`, `installer`) | — | Single-entry host test runner across C/C++, Rust, Java, Python, amp contract and installer E2E suites. `--fast` skips the long libFuzzer runs. |
+| `scripts/unit_shell.sh <command>` | `build/unit-shell/` | — | Runs a command with `sh`, `ksh` and `mksh` replaced by PD KSH v5.2.14, the version of the unit's `/bin/sh`. Builds it from the original source on first use (needs network access). `scripts/test_all.sh installer` runs the installer tests in it. |
 | `scripts/run_tests.sh` | `hook/`, `tests/` | — | Core hook & audio host tests (also invoked by `scripts/test_all.sh hook`). |
 
 ## 🔧 The hook build and its verify

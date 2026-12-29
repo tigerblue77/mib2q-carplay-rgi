@@ -48,7 +48,7 @@ run() {   # run <last operation>
 }
 patched=$(seq 200); stock=$(seq 300 600)
 shells=
-for sh in $(command -v mksh || true) $(command -v ksh || true) $(command -v bash); do
+for sh in ${CARPLAY_TEST_SHELLS:-$(command -v mksh || true) $(command -v ksh || true) $(command -v bash)}; do
     shells="$shells ${sh##*/}"
     cut=1; total=1
     while [ "$cut" -le "$total" ]; do

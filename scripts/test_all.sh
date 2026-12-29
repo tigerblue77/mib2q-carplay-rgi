@@ -195,16 +195,34 @@ for group in "${SELECTED_GROUPS[@]}"; do
             done
             ;;
         installer)
-            run_step "test_install_power_cut" python3 tests/test_install_power_cut.py
+            # The card scripts run in the unit's shell version. It is built on first use; without
+            # network access the tests fall back to the PC's shells, except in CI.
+            UNIT_SHELL=()
+            if bash scripts/unit_shell.sh --build > "$LOG_DIR/unit_shell.log" 2>&1; then
+                UNIT_SHELL=(bash scripts/unit_shell.sh)
+            elif [ -n "${CI:-}" ]; then
+                run_step "unit_shell" bash scripts/unit_shell.sh --build
+            else
+                skip_step "unit_shell" "pdksh 5.2.14 not built: $(tail -n 1 "$LOG_DIR/unit_shell.log")"
+            fi
+            if [ "${#UNIT_SHELL[@]}" -gt 0 ]; then
+                run_step "check_unit_scripts" "${UNIT_SHELL[@]}" python3 scripts/check_unit_scripts.py
+                for t in install_dio install_listing install_ncm install_java_gate logging_mib; do
+                    run_step "test_$t (unit's shell)" "${UNIT_SHELL[@]}" /bin/sh scripts/test_$t.sh
+                done
+                run_step "test_install_si_wireless (unit's shell)" "${UNIT_SHELL[@]}" \
+                    python3 wireless/integration/test_install_si_wireless.py
+            fi
+            run_step "test_install_power_cut" ${UNIT_SHELL[@]+"${UNIT_SHELL[@]}"} python3 tests/test_install_power_cut.py
             run_step "test_usb_replug_bundle" bash scripts/test_usb_replug_bundle.sh
             run_step "test_usb_replug_recovery" bash scripts/test_usb_replug_recovery.sh
-            run_step "test_rescue_package" bash scripts/test_rescue_package.sh
+            run_step "test_rescue_package" ${UNIT_SHELL[@]+"${UNIT_SHELL[@]}"} bash scripts/test_rescue_package.sh
             if [ -f "$ROOT/build/release/install/mod/custom.sh" ] || [ "${CARPLAY_REQUIRE_FIRMWARE_TESTS:-0}" = 1 ]; then
                 run_step "test_install_wireless_full" bash scripts/test_install_wireless_full.sh
             else
                 skip_step "test_install_wireless_full" "run scripts/prepare_install.sh first"
             fi
-            run_step "test_rescue_power_cut" bash scripts/test_rescue_power_cut.sh
+            run_step "test_rescue_power_cut" ${UNIT_SHELL[@]+"${UNIT_SHELL[@]}"} bash scripts/test_rescue_power_cut.sh
             ;;
     esac
 done

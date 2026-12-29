@@ -20,7 +20,7 @@ stub() {   # stub <stderr line or empty> <print files 0|1>
 }
 fail() { echo "FAIL ($1): $2"; exit 1; }
 shells=
-for s in /bin/ksh /bin/mksh "$(command -v mksh 2>/dev/null)" /bin/dash /bin/sh; do [ -n "$s" ] && [ -x "$s" ] && shells="$shells $s"; done
+for s in ${CARPLAY_TEST_SHELLS:-/bin/ksh /bin/mksh "$(command -v mksh 2>/dev/null)" /bin/dash /bin/sh}; do [ -n "$s" ] && [ -x "$s" ] && shells="$shells $s"; done
 for sh in $shells; do
     stub "find: ./a/..: Filename too long" 1
     PATH=$T/bin:$PATH "$sh" "$T/h.sh" "$T/card" "$T/list" "$T/nores" > /dev/null || fail "$sh" "fs-dos quirk rejected"

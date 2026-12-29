@@ -28,7 +28,7 @@ echo 'LOG=/dev/null; TEE=tee' > "$T/card/config/BASICS"
 for tool in card/apps/showimage card/apps/backup card/apps/launcher bin/mount bin/on bin/sync; do
     printf '#!/bin/sh\nexit 0\n' > "$T/$tool"; chmod +x "$T/$tool"
 done
-for sh in $(command -v mksh || true) $(command -v ksh || true) $(command -v bash); do
+for sh in ${CARPLAY_TEST_SHELLS:-$(command -v mksh || true) $(command -v ksh || true) $(command -v bash)}; do
     for backup in with without; do
         U=$T/unit; rm -rf "$U"; mkdir -p "$U/$JARS" "$U/mnt/system/etc"
         echo stock > "$U/$JARS/lang_data.zip"

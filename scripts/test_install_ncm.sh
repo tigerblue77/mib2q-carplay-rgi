@@ -45,7 +45,7 @@ SIJSON
 LUAC=$(command -v luac 2>/dev/null || true)
 lua_ok() { [ -z "$LUAC" ] || "$LUAC" -p "$1" || fail "$2" "patched Lua does not parse"; }
 shells=
-for s in /bin/ksh /bin/mksh "$(command -v mksh 2>/dev/null)" /bin/dash /bin/sh; do [ -x "$s" ] && shells="$shells $s"; done
+for s in ${CARPLAY_TEST_SHELLS:-/bin/ksh /bin/mksh "$(command -v mksh 2>/dev/null)" /bin/dash /bin/sh}; do [ -x "$s" ] && shells="$shells $s"; done
 for sh in $shells; do
     rm -rf "$T/u"; mkdir "$T/u"
     for f in startncm.sh stopncm.sh usblauncher_otg.lua; do cp "$NCM/stock/$f" "$T/u/"; done

@@ -30,6 +30,7 @@ Implementation rules to preserve when changing MHI2Q CarPlay. Detailed derivatio
 - Launch the renderers with `GRAPHICS_ROOT=/proc/boot` or EGL SIGSEGVs.
 - An exported symbol is not automatically interposable — check the PLT/GOT call path, and `DT_SYMBOLIC`. [Reference](altscreen-and-video/archive/ALTSCREEN_RE_HISTORY.md).
 - The unit's `printf` prints its format once and drops extra arguments: one conversion per argument.
+- The unit's `/bin/sh` is PD KSH v5.2.14: no `0x` numbers in `$(( ))` (write `16#`), and no `case` pattern with a bare `)` inside `$( )`. PC shells accept both. Run on-unit scripts through `scripts/unit_shell.sh`.
 - Renderers must reopen stderr in append mode (`"a"`), or supervisor truncation never bounds the log. [Reference](build-and-deploy/archive/PRODUCTION_AUDITS.md).
 
 ## 📦 Deploy and SSH
