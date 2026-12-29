@@ -3,7 +3,9 @@
  * program that does what the HMI's Java cannot do itself (wireless/companion).
  *
  *   to the companion     report\n         save the logs on the SD card
+ *                        open\n, close\n  the page for the phone
  *   from the companion   report=WORD\n    busy, saved, no_card or failed
+ *                        page=WORD\n      "open ADDRESS CODE", closed, no_hotspot or failed
  *
  * One client at a time: a second one waits until the first is gone. The HMI thread never writes to
  * the socket, a timer thread does.
@@ -43,10 +45,16 @@ public final class CompanionServer {
     public static final int REPORT_NO_CARD = 3;
     public static final int REPORT_FAILED  = 4;
 
+    public static final int PAGE_CLOSED     = 0;
+    public static final int PAGE_OPENING    = 1;
+    public static final int PAGE_OPEN       = 2;
+    public static final int PAGE_NO_HOTSPOT = 3;
+    public static final int PAGE_FAILED     = 4;
+
     private static final long BIND_RETRY_MS = 1000L;
 
     private static final CompanionServer INSTANCE = new CompanionServer(PORT, new Runnable() {
-        public void run() { CarPlaySettingsUi.requestReportSync(); }
+        public void run() { CarPlaySettingsUi.requestCompanionSync(); }
     });
 
     public static CompanionServer getInstance() { return INSTANCE; }
@@ -59,6 +67,8 @@ public final class CompanionServer {
     private Socket client;
     private boolean started = false;
     private volatile int report = REPORT_IDLE;
+    private volatile int page = PAGE_CLOSED;
+    private volatile String pageText = "";
 
     public CompanionServer(int port, Runnable onChange) {
         this.port = port;
@@ -74,6 +84,11 @@ public final class CompanionServer {
     }
 
     public int reportState() { return report; }
+
+    public int pageState() { return page; }
+
+    /** Address and code of the open page: the same in every language. */
+    public String pageText() { return pageText; }
 
     public int getBoundPort() {
         synchronized (lock) {
@@ -103,6 +118,21 @@ public final class CompanionServer {
         });
     }
 
+    /** "Phone access" pressed: opens the page, or closes it. Never blocks. */
+    public void togglePage() {
+        if (page == PAGE_OPENING) return;
+        if (page == PAGE_OPEN) {
+            send("close", new Runnable() {
+                public void run() { setPage(PAGE_CLOSED); }
+            });
+            return;
+        }
+        setPage(PAGE_OPENING);
+        send("open", new Runnable() {
+            public void run() { setPage(PAGE_FAILED); }
+        });
+    }
+
     private void send(final String line, final Runnable onError) {
         try {
             writer.schedule(new TimerTask() {
@@ -129,6 +159,15 @@ public final class CompanionServer {
 
     private void setReport(int state) {
         report = state;
+        changed();
+    }
+
+    private void setPage(int state) {
+        page = state;
+        changed();
+    }
+
+    private void changed() {
         try {
             onChange.run();
         } catch (Throwable t) { /* the menu may be gone */ }
@@ -155,6 +194,8 @@ public final class CompanionServer {
             try { if (s != null) s.close(); } catch (IOException ignored) { }
             /* It can only answer over a connection: whatever ran is lost to the menu. */
             if (report == REPORT_BUSY) setReport(REPORT_FAILED);
+            if (page == PAGE_OPENING) setPage(PAGE_FAILED);
+            if (page == PAGE_OPEN) setPage(PAGE_CLOSED);
         }
     }
 
@@ -184,6 +225,17 @@ public final class CompanionServer {
             setReport("busy".equals(word) ? REPORT_BUSY
                 : "saved".equals(word) ? REPORT_SAVED
                 : "no_card".equals(word) ? REPORT_NO_CARD : REPORT_FAILED);
+        } else if (line.startsWith("page=open ")) {
+            String text = line.substring("page=open ".length());
+            int space = text.indexOf(' ');
+            Log.i(TAG, "page open");            // not the code: the log ends up in reports
+            pageText = "http://" + text.substring(0, space) + "   PIN " + text.substring(space + 1);
+            setPage(PAGE_OPEN);
+        } else if (line.startsWith("page=")) {
+            String word = line.substring("page=".length());
+            Log.i(TAG, line);
+            setPage("closed".equals(word) ? PAGE_CLOSED
+                : "no_hotspot".equals(word) ? PAGE_NO_HOTSPOT : PAGE_FAILED);
         }
     }
 

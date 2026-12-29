@@ -1,19 +1,27 @@
 //! carplay-companion: does for the CarPlay menu what the HMI's Java cannot do itself.
 //!
-//! The menu (`CompanionServer.java`, 127.0.0.1:19812) is the only one that gives it work, one word
-//! per line. It has no other input, and waits on that socket when there is nothing to do.
+//! The menu (`CompanionServer.java`, 127.0.0.1:19812) gives it work, one word per line, and it waits
+//! on that socket when there is nothing to do. It has another input only while the driver has the
+//! page for the phone open (`web`).
 //!
 //!   from the menu   `report`        save the logs on the SD card
+//!                   `open`, `close` the page for the phone
 //!   to the menu     `report=WORD`   busy, saved, no_card or failed
+//!                   `page=WORD`     `open ADDRESS CODE`, closed, no_hotspot or failed
 
+mod access;
+mod http;
 mod process;
 mod report;
+mod web;
+mod zip;
 
 use report::Report;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use web::Web;
 
 const MENU: &str = "127.0.0.1:19812";
 const REPORT_SCRIPT: &str = "/mnt/app/root/hooks/carplay_report.sh";
@@ -22,7 +30,8 @@ const LINE_BYTES: u64 = 256;
 
 struct Companion {
     report_script: String,
-    menu: Mutex<Link>,
+    menu: Arc<Mutex<Link>>,
+    web: Arc<Web>,
 }
 
 #[derive(Default)]
@@ -66,6 +75,8 @@ impl Companion {
         while reader.by_ref().take(LINE_BYTES).read_line(&mut line)? > 0 {
             match line.trim() {
                 "report" => self.save_report(),
+                "open" => self.web.open(),
+                "close" => self.web.close(),
                 other => eprintln!("[companion] unknown request {other:?}"),
             }
             line.clear();
@@ -75,6 +86,14 @@ impl Companion {
 }
 
 impl Link {
+    fn page(&mut self, word: &str) {
+        if let Some(stream) = self.stream.as_mut()
+            && stream.write_all(format!("page={word}\n").as_bytes()).is_err()
+        {
+            self.stream = None;
+        }
+    }
+
     fn send(&mut self) {
         let (Some(stream), Some(report)) = (self.stream.as_mut(), self.report) else { return };
         if stream.write_all(format!("report={}\n", report.word()).as_bytes()).is_err() {
@@ -90,16 +109,27 @@ fn setting(name: &str, default: &str) -> String {
 }
 
 fn main() {
+    // rc.local starts it again: better than going on with one thread less.
+    let print = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        print(panic);
+        std::process::exit(70);
+    }));
     let address = setting("CP_COMPANION_ADDR", MENU);
+    let report_script = setting("CP_REPORT_SCRIPT", REPORT_SCRIPT);
+    let menu = Arc::new(Mutex::new(Link::default()));
+    let told = Arc::clone(&menu);
     let companion = Arc::new(Companion {
-        report_script: setting("CP_REPORT_SCRIPT", REPORT_SCRIPT),
-        menu: Mutex::default(),
+        web: Web::new(report_script.clone(), move |word| told.lock().unwrap().page(word)),
+        report_script,
+        menu,
     });
     eprintln!("[companion] waiting for the menu on {address}");
     loop {
         if let Ok(stream) = TcpStream::connect(&address) {
             let end = companion.serve(stream);
             companion.menu.lock().unwrap().stream = None;
+            companion.web.close(); // the driver can no longer see that it is open, nor close it
             eprintln!("[companion] menu gone: {end:?}");
         }
         std::thread::sleep(RECONNECT);

@@ -28,7 +28,8 @@ flowchart LR
 
 `python3 wireless/firewall/build_offline.py` produces four separate PF profiles
 from the repository's already-patched wired CarPlay profiles. It verifies the
-SHA-256 of each input and inserts exactly four `uap0` inbound rules immediately
+SHA-256 of each input and inserts the `uap0` rules of wireless CarPlay, and one for
+the [page for the phone](COMPANION.md) (TCP 8080, in the lowest priority queue), immediately
 before the stock `block in quick on $wlan_if … to ($wlan_if)` rule. The
 existing wired `carplay0` port `6030:6032` change is preserved. The source
 profiles and firmware files are untouched.

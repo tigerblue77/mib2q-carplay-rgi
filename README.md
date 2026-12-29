@@ -516,7 +516,7 @@ Every release includes a separate `logging_*.zip` in **Assets** ([latest release
 
 Phone and Wi-Fi names, addresses, serial numbers, coordinates and destinations are replaced by placeholders in the numbered folder. The names of the roads you were guided along remain, so read through it before you post it if that matters to you.
 
-With Wireless CarPlay installed, **Save a bug report** at the end of the CarPlay settings menu does steps 2 and 4 without the Green Engineering Menu.
+With Wireless CarPlay installed, **Save a bug report** at the end of the CarPlay settings menu does steps 2 and 4 without the Green Engineering Menu. **Phone access**, below it, does the same without an SD card: it opens a page for your phone on the car's own Wi-Fi, where you can download the report ([how it is protected](docs/wireless-carplay/COMPANION.md)).
 
 **The problem comes and goes, or the MMI restarts.** Verbose logging stops when the MMI restarts. Run the script once after each start, then drive as usual and run it again when the problem appears.
 

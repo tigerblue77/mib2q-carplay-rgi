@@ -316,6 +316,7 @@ public final class CarPlaySettingsUi {
     private static final int INTERNAL_ID_CURSOR_DOUBLE_TAP     = 2509954;
     /* 2509955 reserved (formerly INTERNAL_ID_TOUCHPAD_TYPE). */
     private static final int INTERNAL_ID_REPORT                = 2509956;
+    private static final int INTERNAL_ID_PHONE_PAGE            = 2509957;
     private static final int INTERNAL_ID_SEC_CONNECTION   = 2509930;
     private static final int INTERNAL_ID_SEC_AUDIO        = 2509931;
     private static final int INTERNAL_ID_SEC_CLUSTER      = 2509932;
@@ -323,7 +324,7 @@ public final class CarPlaySettingsUi {
     private static final int INTERNAL_ID_SEC_TOUCHPAD     = 2509934;
     private static final int INTERNAL_ID_SEC_BUTTONS      = 2509935;
 
-    // HMIConnectivityEvoHigh string table slots 1500..1609 (text ids 2501500..2501609)
+    // HMIConnectivityEvoHigh string table slots 1500..1613 (text ids 2501500..2501613)
     public static final int TEXT_TITLE                  = 2501500;
     public static final int TEXT_SPATIAL                = 2501501;
     public static final int TEXT_SPATIAL_HINT           = 2501502;
@@ -434,7 +435,13 @@ public final class CarPlaySettingsUi {
     public static final int TEXT_REPORT_SAVED                 = 2501607;
     public static final int TEXT_REPORT_NO_CARD               = 2501608;
     public static final int TEXT_REPORT_FAILED                = 2501609;
-    private static final int TEXT_LAST                        = TEXT_REPORT_FAILED;
+    public static final int TEXT_PHONE_PAGE                   = 2501610;
+    public static final int TEXT_PHONE_PAGE_HINT              = 2501611;
+    public static final int TEXT_PHONE_PAGE_NO_HOTSPOT        = 2501612;
+    public static final int TEXT_PHONE_PAGE_FAILED            = 2501613;
+    private static final int TEXT_LAST                        = TEXT_PHONE_PAGE_FAILED;
+    /** Not in the table: CompanionServer.pageText(), just below AppLinksSettingsMenu's own. */
+    public static final int TEXT_PHONE_PAGE_OPEN              = 2501699;
 
     /* Rows and choices in ConsoleKeyCarPlay.KEY_* / ACTION_* order; Off shares the UpMix text. */
     private static final int[] KEY_LABEL_TEXTS = new int[]{
@@ -553,7 +560,11 @@ public final class CarPlaySettingsUi {
         "Saving the logs, leave the card in for a few minutes",
         "Saved on the SD card, in the carplay_logs folder",
         "No SD card found, or it cannot be written to",
-        "The logs could not be saved"
+        "The logs could not be saved",
+        "Phone access",
+        "Open a page for your phone on the car's Wi-Fi, for 10 minutes",
+        "Turn on the car's Wi-Fi hotspot first",
+        "Phone access could not be opened"
     };
 
     private static final int[] SUBMENU_BITMAPS = new int[]{39, 39, 39, 39};
@@ -601,6 +612,7 @@ public final class CarPlaySettingsUi {
     private static volatile MenuItemController cursorDoubleTapMenuItem;
     private static volatile MenuItemController keyHoldMenuItem;
     private static volatile MenuItemController reportMenuItem;
+    private static volatile MenuItemController phonePageMenuItem;
 
     private static volatile int pendingSpatial         = SPATIAL_DEFAULT;
     private static volatile int pendingUpmixChoice     = CHOICE_INTENSE;
@@ -1373,8 +1385,8 @@ public final class CarPlaySettingsUi {
         } catch (Throwable t) { /* ignore */ }
     }
 
-    /** Called by CompanionServer, off the HMI thread, when the report starts or ends. */
-    static void requestReportSync() {
+    /** Called by CompanionServer, from any thread, when a report or the page for the phone changes. */
+    static void requestCompanionSync() {
         try {
             if (reportMenuItem == null) return;
             IFrameworkAccess f = fw;
@@ -1383,23 +1395,34 @@ public final class CarPlaySettingsUi {
                 ? f.getHMIService().getEventDispatcher() : null;
             if (dispatcher == null) return;
             if (dispatcher.isDispatchThread()) {
-                syncReport();
+                syncCompanionRows();
             } else {
                 dispatcher.postEvent(new RunnableEvent(new Runnable() {
-                    public void run() { syncReport(); }
+                    public void run() { syncCompanionRows(); }
                 }));
             }
         } catch (Throwable t) { /* ignore */ }
     }
 
-    /** HMI thread only. The hint of the row tells how the report goes. */
-    static void syncReport() {
+    /** HMI thread only. The hint of each row tells how it goes. */
+    static void syncCompanionRows() {
+        syncHint(reportMenuItem, reportHint(CompanionServer.getInstance().reportState()));
+        syncHint(phonePageMenuItem, phonePageHint(CompanionServer.getInstance().pageState()));
+    }
+
+    private static void syncHint(MenuItemController item, int want) {
         try {
-            MenuItemController item = reportMenuItem;
-            if (item == null) return;
-            int want = reportHint(CompanionServer.getInstance().reportState());
-            if (item.getInfolineTextIdEnabled() != want) item.setInfolineTextIdEnabled(want);
+            if (item != null && item.getInfolineTextIdEnabled() != want) item.setInfolineTextIdEnabled(want);
         } catch (Throwable t) { /* ignore */ }
+    }
+
+    static int phonePageHint(int state) {
+        switch (state) {
+            case CompanionServer.PAGE_OPEN:       return TEXT_PHONE_PAGE_OPEN;
+            case CompanionServer.PAGE_NO_HOTSPOT: return TEXT_PHONE_PAGE_NO_HOTSPOT;
+            case CompanionServer.PAGE_FAILED:     return TEXT_PHONE_PAGE_FAILED;
+            default:                              return TEXT_PHONE_PAGE_HINT;
+        }
     }
 
     static int reportHint(int state) {
@@ -2617,7 +2640,8 @@ public final class CarPlaySettingsUi {
         }
 
         public String getText(int id) {
-            String dyn = AppLinksSettingsMenu.getDynamicText(id);
+            String dyn = (id == TEXT_PHONE_PAGE_OPEN) ? CompanionServer.getInstance().pageText()
+                : AppLinksSettingsMenu.getDynamicText(id);
             if (dyn != null) {
                 return dyn;
             }
@@ -2628,8 +2652,12 @@ public final class CarPlaySettingsUi {
             return s;
         }
 
+        private static boolean isDynamicText(int id) {
+            return id == TEXT_PHONE_PAGE_OPEN || AppLinksSettingsMenu.hasDynamicText(id);
+        }
+
         public int getTextStatus(int id) {
-            if (AppLinksSettingsMenu.hasDynamicText(id)) {
+            if (isDynamicText(id)) {
                 return 8;
             }
             int st = super.getTextStatus(id);
@@ -2640,7 +2668,7 @@ public final class CarPlaySettingsUi {
         }
 
         public String getAltText(int id) {
-            if (AppLinksSettingsMenu.hasDynamicText(id)) {
+            if (isDynamicText(id)) {
                 return getText(id);
             }
             String s = super.getAltText(id);
@@ -2651,7 +2679,7 @@ public final class CarPlaySettingsUi {
         }
 
         public int getAltTextStatus(int id) {
-            if (AppLinksSettingsMenu.hasDynamicText(id)) {
+            if (isDynamicText(id)) {
                 return 8;
             }
             int st = super.getAltTextStatus(id);
@@ -3037,6 +3065,13 @@ public final class CarPlaySettingsUi {
                         });
                     menu.addWithPosition(reportItem, pos++);
                     reportMenuItem = reportItem;
+                    MenuItemController pageItem = nav.createMainActionItem(TEXT_PHONE_PAGE,
+                        phonePageHint(CompanionServer.getInstance().pageState()), INTERNAL_ID_PHONE_PAGE,
+                        new Runnable() {
+                            public void run() { CompanionServer.getInstance().togglePage(); }
+                        });
+                    menu.addWithPosition(pageItem, pos++);
+                    phonePageMenuItem = pageItem;
                 }
             }
 
