@@ -511,6 +511,8 @@ Every release includes a separate `logging_*.zip` in **Assets** ([latest release
 
 Phone and Wi-Fi names, addresses, serial numbers, coordinates and destinations are replaced by placeholders in the numbered folder. The names of the roads you were guided along remain, so read through it before you post it if that matters to you.
 
+With Wireless CarPlay installed, **Save a bug report** at the end of the CarPlay settings menu does steps 2 and 4 without the Green Engineering Menu.
+
 For SSH commands and detailed diagnostics, see [log collection](docs/build-and-deploy/DEPLOY_AND_RELEASE.md#collecting-logs) and [logging options](docs/build-and-deploy/BUILD_SYSTEM.md#logging-options).
 
 <a id="build"></a>
