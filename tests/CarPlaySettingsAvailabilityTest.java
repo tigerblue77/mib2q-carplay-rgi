@@ -34,6 +34,7 @@ public final class CarPlaySettingsAvailabilityTest {
     static boolean onHmiThread;
     static IFrameworkAccess framework;
     static ChoiceModel spatial, upmix;
+    static Object bank;
     static void check(boolean b, String message) { if (!b) throw new AssertionError(message); }
     static Field field(Class<?> c, String name) throws Exception {
         while (c != null) {
@@ -62,6 +63,11 @@ public final class CarPlaySettingsAvailabilityTest {
             if (m.getName().equals("getModel") && ((Integer)a[0]).intValue()==CarPlaySettingsUi.MODEL_WIRED_REMINDER_ONLY) {
                 return field(UI,"wiredReminderOnlyModel").get(null);
             }
+            if (m.getName().equals("getModel") && bank!=null) {
+                int i=((Integer)a[0]).intValue()-2500000;
+                invoke(bank,"createModel",new Class[]{int.class},i);
+                return ((Object[])field(bank.getClass(),"models").get(bank))[i];
+            }
             throw new AssertionError(m.getName());
         });
         framework=proxy(IFrameworkAccess.class,(o,m,a)-> {
@@ -82,7 +88,7 @@ public final class CarPlaySettingsAvailabilityTest {
         put(UI,null,"fw",framework);
         put(UI,null,"pendingSpatial",1);
         put(UI,null,"pendingUpmixChoice",2);
-        Object bank=CarPlaySettingsUi.newBank();
+        bank=CarPlaySettingsUi.newBank();
         invoke(bank,"createModel",new Class[]{int.class},500);
         invoke(bank,"createModel",new Class[]{int.class},501);
         invoke(bank,"createModel",new Class[]{int.class},525);
@@ -364,6 +370,7 @@ public final class CarPlaySettingsAvailabilityTest {
             check(row.getInfolineTextIdEnabled()==hints[i],"hint of report state "+states[i]);
         }
         verifyPhonePageRow(f);
+        verifyPhoneSettings(f);
         // Pressed, with no companion connected: the row says so instead of waiting.
         Runnable press=(Runnable)field(row.getClass(),"action").get(row);
         CompanionServer.getInstance().start();
@@ -371,6 +378,50 @@ public final class CarPlaySettingsAvailabilityTest {
         for(int i=0;i<300 && CompanionServer.getInstance().reportState()!=CompanionServer.REPORT_FAILED;i++) Thread.sleep(10);
         Thread.sleep(50); drain();
         check(row.getInfolineTextIdEnabled()==CarPlaySettingsUi.TEXT_REPORT_FAILED,"press without the companion");
+    }
+
+    /** The page on the phone shows the rows of the menu and changes them like a press on the MMI. */
+    static void verifyPhoneSettings(Fixture f) throws Exception {
+        String all=describeRows();
+        String[] lines=all.split("\n");
+        check("rows=end".equals(lines[lines.length-1]),"last line "+lines[lines.length-1]);
+        check(lines.length-1==33-3-3,"33 rows, less 3 for the MMI only and 3 that are no setting: "+lines.length);
+        check("row=section\tConnection".equals(lines[0]),"first section "+lines[0]);
+        check(all.indexOf("Wireless CarPlay\t")<0,"wireless CarPlay must stay on the MMI");
+        String cursor=line(lines,CarPlaySettingsUi.MODEL_CURSOR_SPEED);
+        check(cursor.startsWith("row="+CarPlaySettingsUi.MODEL_CURSOR_SPEED+"\t1\t")
+            && cursor.split("\t").length==5+4,"cursor speed "+cursor);
+        check(line(lines,CarPlaySettingsUi.MODEL_KEY_HOLD).split("\t").length==5,"a checkbox has no choices");
+
+        check(setRow(CarPlaySettingsUi.MODEL_CURSOR_SPEED,0) && CarPlaySettingsUi.getCursorSpeed()==0,"set");
+        check(line(describeRows().split("\n"),CarPlaySettingsUi.MODEL_CURSOR_SPEED).indexOf("\t1\t0\t")>0,"shown after set");
+        check(!setRow(CarPlaySettingsUi.MODEL_CURSOR_SPEED,4) && !setRow(CarPlaySettingsUi.MODEL_CURSOR_SPEED,-1)
+            && CarPlaySettingsUi.getCursorSpeed()==0,"value off the list");
+        check(!setRow(CarPlaySettingsUi.MODEL_WIRELESS_CARPLAY,0) && !setRow(CarPlaySettingsUi.MODEL_WLAN_MODE,0)
+            && !setRow(0,0),"not on the page");
+        // A row that the menu greys out cannot be changed either.
+        check(setRow(CarPlaySettingsUi.MODEL_TOUCHPAD_MODE,1),"d-pad");
+        check(!setRow(CarPlaySettingsUi.MODEL_CURSOR_SPEED,2) && CarPlaySettingsUi.getCursorSpeed()==0,"greyed out");
+        check(setRow(CarPlaySettingsUi.MODEL_TOUCHPAD_MODE,0) && setRow(CarPlaySettingsUi.MODEL_CURSOR_SPEED,2),"back");
+    }
+
+    static Object invokeStatic(Class<?> c, String name, Class<?>[] types, Object... args) throws Exception {
+        Method m=c.getDeclaredMethod(name,types);
+        m.setAccessible(true); return m.invoke(null,args);
+    }
+
+    static String describeRows() throws Exception {
+        return (String)invokeStatic(Class.forName("com.luka.carplay.connectivity.PhoneSettings"),"describe",new Class[0]);
+    }
+
+    static boolean setRow(int id,int value) throws Exception {
+        return ((Boolean)invokeStatic(Class.forName("com.luka.carplay.connectivity.PhoneSettings"),"set",
+            new Class[]{int.class,int.class},Integer.valueOf(id),Integer.valueOf(value))).booleanValue();
+    }
+
+    static String line(String[] lines,int id) {
+        for(int i=0;i<lines.length;i++) if(lines[i].startsWith("row="+id+"\t")) return lines[i];
+        throw new AssertionError("no row "+id);
     }
 
     static void verifyPhonePageRow(Fixture f) throws Exception {

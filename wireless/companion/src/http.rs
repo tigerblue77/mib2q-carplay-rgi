@@ -78,10 +78,12 @@ impl Request {
         let reason = match status {
             200 => "OK",
             202 => "Accepted",
+            400 => "Bad Request",
             403 => "Forbidden",
             404 => "Not Found",
             409 => "Conflict",
             421 => "Misdirected Request",
+            504 => "Gateway Timeout",
             _ => "Error",
         };
         let head = format!(

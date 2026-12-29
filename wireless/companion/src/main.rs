@@ -6,8 +6,11 @@
 //!
 //!   from the menu   `report`        save the logs on the SD card
 //!                   `open`, `close` the page for the phone
+//!                   `row=...`       a row of the settings, up to `rows=end` (`PhoneSettings.java`)
 //!   to the menu     `report=WORD`   busy, saved, no_card or failed
 //!                   `page=WORD`     `open ADDRESS CODE`, closed, no_hotspot or failed
+//!                   `settings`      asks for the rows
+//!                   `set ID VALUE`  changes one, then the same answer
 
 mod access;
 mod http;
@@ -26,7 +29,7 @@ use web::Web;
 const MENU: &str = "127.0.0.1:19812";
 const REPORT_SCRIPT: &str = "/mnt/app/root/hooks/carplay_report.sh";
 const RECONNECT: Duration = Duration::from_secs(1);
-const LINE_BYTES: u64 = 256;
+const LINE_BYTES: u64 = 8 * 1024;
 
 struct Companion {
     report_script: String,
@@ -77,6 +80,7 @@ impl Companion {
                 "report" => self.save_report(),
                 "open" => self.web.open(),
                 "close" => self.web.close(),
+                row if row.starts_with("row") => self.web.settings_row(line.trim_end_matches(['\r', '\n'])),
                 other => eprintln!("[companion] unknown request {other:?}"),
             }
             line.clear();
@@ -86,9 +90,9 @@ impl Companion {
 }
 
 impl Link {
-    fn page(&mut self, word: &str) {
+    fn say(&mut self, line: &str) {
         if let Some(stream) = self.stream.as_mut()
-            && stream.write_all(format!("page={word}\n").as_bytes()).is_err()
+            && stream.write_all(format!("{line}\n").as_bytes()).is_err()
         {
             self.stream = None;
         }
@@ -120,7 +124,7 @@ fn main() {
     let menu = Arc::new(Mutex::new(Link::default()));
     let told = Arc::clone(&menu);
     let companion = Arc::new(Companion {
-        web: Web::new(report_script.clone(), move |word| told.lock().unwrap().page(word)),
+        web: Web::new(report_script.clone(), move |line| told.lock().unwrap().say(line)),
         report_script,
         menu,
     });

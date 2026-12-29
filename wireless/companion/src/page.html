@@ -19,6 +19,17 @@ p:last-child { margin-bottom: 0 }
 button, .button { display: block; width: 100%; min-height: 3rem; padding: .7rem 1rem; border: 0; border-radius: .75rem; background: var(--main); color: var(--on); font: inherit; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer }
 .button + button { margin-top: .75rem }
 button:disabled { opacity: .5; cursor: default }
+.row { display: flex; align-items: center; gap: .9rem; padding: .7rem 0; border-top: 1px solid var(--line) }
+h2 + .row { border-top: 0 }
+.row:last-child { padding-bottom: 0 }
+.row > span { flex: 1; min-width: 0 }
+.row small { display: block; color: var(--soft); font-size: .85rem }
+.row.off { opacity: .5 }
+.row select { max-width: 45%; min-height: 2.75rem; padding: 0 .5rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--card); color: inherit; font: inherit }
+.row input { appearance: none; flex: none; position: relative; width: 3.2rem; min-height: 0; height: 1.95rem; margin: 0; border: 0; border-radius: 1rem; background: var(--soft); transition: background .15s }
+.row input::before { content: ""; position: absolute; top: .2rem; left: .2rem; width: 1.55rem; height: 1.55rem; border-radius: 50%; background: #fff; transition: left .15s }
+.row input:checked { background: var(--main) }
+.row input:checked::before { left: 1.45rem }
 button.plain { border: 1px solid var(--line); background: none; color: var(--text) }
 input { width: 100%; min-height: 3.4rem; margin-bottom: .9rem; border: 1px solid var(--line); border-radius: .75rem; background: none; color: inherit; font: 600 1.7rem/1 ui-monospace, monospace; letter-spacing: .3em; text-align: center }
 :focus-visible { outline: 3px solid var(--main); outline-offset: 2px }
@@ -38,6 +49,8 @@ input { width: 100%; min-height: 3.4rem; margin-bottom: .9rem; border: 1px solid
 </section></form>
 
 <div id="home" hidden>
+<div id="settings"></div>
+<section id="noSettings" hidden><p id="settingsState" role="status"></p></section>
 <section>
 <h2 data-t="report"></h2>
 <p data-t="reportHint"></p>
@@ -57,6 +70,7 @@ const TEXTS = {
   en: {
     code: 'Code', codeHint: 'The six digits shown in CarPlay settings, on the car’s screen.', connect: 'Connect',
     wrong: 'Wrong code. Tries left: ', offline: 'The car does not answer. Is the phone still on its Wi-Fi?',
+    noSettings: 'The car does not give its settings. Open CarPlay settings on its screen once.',
     report: 'Bug report', reportHint: 'Collects the logs of the car in a zip file that you can attach to an issue. Names, addresses and places are replaced.',
     reportStart: 'Create a report', busy: 'Collecting the logs. This takes a few minutes, keep this page open.',
     failed: 'The report could not be created.', download: 'Download the report',
@@ -64,6 +78,7 @@ const TEXTS = {
   de: {
     code: 'Code', codeHint: 'Die sechs Ziffern aus den CarPlay-Einstellungen auf dem Bildschirm des Autos.', connect: 'Verbinden',
     wrong: 'Falscher Code. Verbleibende Versuche: ', offline: 'Das Auto antwortet nicht. Ist das Telefon noch in seinem WLAN?',
+    noSettings: 'Das Auto liefert seine Einstellungen nicht. Die CarPlay-Einstellungen einmal auf seinem Bildschirm öffnen.',
     report: 'Fehlerbericht', reportHint: 'Sammelt die Logs des Autos in einer Zip-Datei für ein Issue. Namen, Adressen und Orte werden ersetzt.',
     reportStart: 'Bericht erstellen', busy: 'Logs werden gesammelt. Das dauert einige Minuten, diese Seite offen lassen.',
     failed: 'Der Bericht konnte nicht erstellt werden.', download: 'Bericht herunterladen',
@@ -71,6 +86,7 @@ const TEXTS = {
   es: {
     code: 'Código', codeHint: 'Las seis cifras que aparecen en los ajustes de CarPlay, en la pantalla del coche.', connect: 'Conectar',
     wrong: 'Código incorrecto. Intentos restantes: ', offline: 'El coche no responde. ¿Sigue el teléfono en su Wi-Fi?',
+    noSettings: 'El coche no envía sus ajustes. Abra una vez los ajustes de CarPlay en su pantalla.',
     report: 'Informe de error', reportHint: 'Reúne los registros del coche en un archivo zip para adjuntar a una incidencia. Se sustituyen nombres, direcciones y lugares.',
     reportStart: 'Crear un informe', busy: 'Reuniendo los registros. Tarda unos minutos, deje esta página abierta.',
     failed: 'No se pudo crear el informe.', download: 'Descargar el informe',
@@ -78,6 +94,7 @@ const TEXTS = {
   fr: {
     code: 'Code', codeHint: 'Les six chiffres affichés dans les réglages CarPlay, sur l’écran de la voiture.', connect: 'Se connecter',
     wrong: 'Code incorrect. Essais restants : ', offline: 'La voiture ne répond pas. Le téléphone est-il toujours sur son Wi-Fi ?',
+    noSettings: 'La voiture ne donne pas ses réglages. Ouvrez une fois les réglages CarPlay sur son écran.',
     report: 'Rapport de bug', reportHint: 'Rassemble les journaux de la voiture dans un fichier zip à joindre à un ticket. Les noms, adresses et lieux sont remplacés.',
     reportStart: 'Créer un rapport', busy: 'Collecte des journaux. Cela prend quelques minutes, gardez cette page ouverte.',
     failed: 'Le rapport n’a pas pu être créé.', download: 'Télécharger le rapport',
@@ -85,6 +102,7 @@ const TEXTS = {
   it: {
     code: 'Codice', codeHint: 'Le sei cifre mostrate nelle impostazioni CarPlay, sullo schermo dell’auto.', connect: 'Connetti',
     wrong: 'Codice errato. Tentativi rimasti: ', offline: 'L’auto non risponde. Il telefono è ancora sul suo Wi-Fi?',
+    noSettings: 'L’auto non fornisce le impostazioni. Apri una volta le impostazioni CarPlay sul suo schermo.',
     report: 'Segnalazione errore', reportHint: 'Raccoglie i log dell’auto in un file zip da allegare a una segnalazione. Nomi, indirizzi e luoghi vengono sostituiti.',
     reportStart: 'Crea una segnalazione', busy: 'Raccolta dei log. Richiede qualche minuto, tieni aperta questa pagina.',
     failed: 'Impossibile creare la segnalazione.', download: 'Scarica la segnalazione',
@@ -148,6 +166,57 @@ $('end').addEventListener('click', async () => {
   ended();
 });
 
+// Each section and row comes from the menu of the car, with its texts in the car's language.
+function showSettings(text) {
+  const focused = document.activeElement && document.activeElement.id;
+  const sections = [];
+  for (const line of text.split('\n').filter(Boolean)) {
+    const [id, enabled, value, label, hint, ...choices] = line.split('\t');
+    if (id === 'section') {
+      const section = document.createElement('section');
+      section.appendChild(document.createElement('h2')).textContent = enabled;
+      sections.push(section);
+      continue;
+    }
+    if (!sections.length) sections.push(document.createElement('section'));
+    const row = document.createElement('label');
+    row.className = enabled === '1' ? 'row' : 'row off';
+    const words = row.appendChild(document.createElement('span'));
+    words.textContent = label;
+    if (hint) words.appendChild(document.createElement('small')).textContent = hint;
+    const control = row.appendChild(document.createElement(choices.length ? 'select' : 'input'));
+    if (choices.length) {
+      choices.forEach((choice, i) => control.add(new Option(choice, i, false, i === Number(value))));
+    } else {
+      control.type = 'checkbox';
+      control.setAttribute('role', 'switch');
+      control.checked = value === '1';
+    }
+    control.id = 'setting' + id;
+    control.disabled = enabled !== '1';
+    control.addEventListener('change', () => settings(id + '=' + (choices.length ? control.value : Number(control.checked))));
+    sections[sections.length - 1].append(row);
+  }
+  $('settings').replaceChildren(...sections.filter(section => section.querySelector('.row')));
+  if (focused && $(focused)) $(focused).focus();
+  $('settingsState').textContent = sections.length ? '' : t.noSettings;
+  show('noSettings', !sections.length);
+}
+
+// Reads the settings, or changes one: the car answers with what it now has.
+let changes = 0;
+async function settings(change) {
+  if (change) changes++;
+  const mine = changes;
+  let text = '';
+  try {
+    const answer = await (change ? send('POST', 'settings', change) : send('GET', 'settings'));
+    if (answer.status === 403) return ended();
+    if (answer.ok) text = await answer.text();
+  } catch (error) { /* said by follow() */ }
+  if (mine === changes) showSettings(text);
+}
+
 function say(text) {
   $('reportState').textContent = text;
   show('reportState', text !== '');
@@ -171,6 +240,8 @@ async function follow() {
     $('start').classList.toggle('plain', !!file);
     show('download', !!file && !busy);
     say(busy ? t.busy : status.report === 'failed' ? t.failed : '');
+    // Not while a list is open under a finger.
+    if ((!busy || !$('settings').hasChildNodes()) && !(document.activeElement instanceof HTMLSelectElement)) settings();
   } catch (error) {
     say(t.offline);
     wait = 5000;
