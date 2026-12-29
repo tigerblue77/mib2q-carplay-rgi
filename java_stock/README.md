@@ -23,3 +23,16 @@ MU1404 was converted from the owner's `MU1404-lsd.jxe` and combined with the 72
 Java archives in that backup's `MMX2/app/70/default/app.img`. It contains 34,297
 classes. No other firmware's app archives were used. The shared CN patch is
 checked against all three CN corpora by `scripts/audit_java_variants.sh`.
+
+## Trains without a jar
+
+`trains.txt` marks with `-` the trains that the installer accepts and whose stock classes we do not have. The owner of such a unit can fill the gap without sharing any firmware file:
+
+1. Get `lsd.jxe` from your own unit or your own firmware backup (`/ifs/lsd.jxe` on the unit, about 60 MB).
+2. Clone this repository and [jxe2jar](https://github.com/luka-dev/jxe2jar), which brings its own JDK 8 for Linux x64 and Apple silicon.
+3. Run `JXE2JAR=/path/to/jxe2jar scripts/list_stock_names.sh lsd.jxe MHI2Q_ER_AUG22_P5152`, with the name of your own train.
+4. Attach `build/<train>.sigs.gz` (about 7 MB) and the last lines of the output to an issue. `lsd.jxe` stays with you.
+
+The list holds the names and signatures of the classes, fields and methods, which class uses which member, and a hash of each class. It holds no code, text, constant value, image or setting. `gzip -dc` shows it, and `tests/StockSignatures.java` describes the format.
+
+To use it, put the file here and name it in `trains.txt`. `scripts/audit_java_variants.sh` then checks that train as it does the others: every link from the patch to stock and back, and on CN that the replaced classes are the same as on MU1003. A list cannot be used to compile the patch or to run stock code, so the tests that do that still need a jar.

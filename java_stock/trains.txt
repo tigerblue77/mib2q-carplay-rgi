@@ -1,6 +1,7 @@
 # Stock classes of every train that the installer accepts (train_verified() in custom.sh),
 # read by scripts/audit_java_variants.sh.  "-": not extracted yet, so not checked.
-# train                 stock jar
+# A train can have a list of names (.sigs.gz, scripts/list_stock_names.sh) instead of a jar.
+# train                 stock jar or list
 MHI2Q_US_AUG22_P5087    US_MU1316_lsd.jar
 MHI2Q_US_AUG22_P5145    -
 MHI2Q_ER_AUG22_P5092    EU_MU1329_lsd.jar

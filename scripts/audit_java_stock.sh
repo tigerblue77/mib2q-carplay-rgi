@@ -9,7 +9,8 @@ python3 "$PROJECT_DIR/tests/audit_java_sources.py" "$PROJECT_DIR" \
     "$TOOLS_DIR/out/MU1316-vf" "$PROJECT_DIR/build/java-stock-audit"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-"$JDK/bin/javac" -cp "$ASM" -d "$TMP" "$PROJECT_DIR/tests/JavaStockLinkageAudit.java"
+"$JDK/bin/javac" -cp "$ASM" -d "$TMP" "$PROJECT_DIR/tests/JavaStockLinkageAudit.java" \
+    "$PROJECT_DIR/tests/StockSignatures.java"
 # The final JAR is for decompilation: AccessInline rewrites synthetic accessors.
 # Also check the pre-uninline JAR, whose callers retain the actual accessor ABI.
 for STOCK in MU1316-final.jar MU1316-combined.jar; do

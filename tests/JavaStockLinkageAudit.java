@@ -4,11 +4,14 @@ import java.util.jar.*;
 import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
 
-/** Check both patch->stock links and remaining stock callers of replaced classes. */
+/** Check both patch->stock links and remaining stock callers of replaced classes.
+ * The second argument is the stock jar, or its list of names (StockSignatures). */
 public final class JavaStockLinkageAudit {
     static final Map<String,ClassNode> cache = new HashMap<>();
     static final Set<String> patched = new TreeSet<>(), errors = new TreeSet<>();
     static final List<JarFile> jars = new ArrayList<>();
+    /** Set when jars.get(1) is a list of names; that entry is then null. */
+    static StockSignatures list;
     static final Map<String,Boolean> affected = new HashMap<>();
     static int patchLinks, stockLinks;
     static final class Member {
@@ -28,6 +31,11 @@ public final class JavaStockLinkageAudit {
         if (name.startsWith("[")) name = "java/lang/Object";
         if (cache.containsKey(name)) return cache.get(name);
         for (JarFile jar : jars) {
+            if (jar == null) {
+                ClassNode c = list.classes.get(name);
+                if (c != null) { cache.put(name,c); return c; }
+                continue;
+            }
             JarEntry e = jar.getJarEntry(name + ".class");
             if (e != null) {
                 ClassNode c = read(jar.getInputStream(e), ClassReader.SKIP_DEBUG | ClassReader.SKIP_CODE);
@@ -77,41 +85,61 @@ public final class JavaStockLinkageAudit {
             if (c.name.equals(member.owner)) return true;
         return false;
     }
+    /** The member that an instruction uses: s or i (static or not) + m or f, owner, name, descriptor. */
+    static String[] use(AbstractInsnNode n) {
+        int op=n.getOpcode();
+        if (n instanceof MethodInsnNode) {
+            MethodInsnNode x=(MethodInsnNode)n;
+            return new String[] {op==Opcodes.INVOKESTATIC ? "sm" : "im", x.owner, x.name, x.desc};
+        }
+        if (n instanceof FieldInsnNode) {
+            FieldInsnNode x=(FieldInsnNode)n;
+            return new String[] {op==Opcodes.GETSTATIC || op==Opcodes.PUTSTATIC ? "sf" : "if", x.owner, x.name, x.desc};
+        }
+        return null;
+    }
     static void check(ClassNode c, boolean patch) throws IOException {
         for (MethodNode m : c.methods) for (AbstractInsnNode n : m.instructions) {
-            String owner, name, desc; boolean method;
-            if (n instanceof MethodInsnNode) {
-                MethodInsnNode x=(MethodInsnNode)n; owner=x.owner; name=x.name; desc=x.desc; method=true;
-            } else if (n instanceof FieldInsnNode) {
-                FieldInsnNode x=(FieldInsnNode)n; owner=x.owner; name=x.name; desc=x.desc; method=false;
-            } else continue;
-            if (!patch && !affected(owner)) continue;
-            // Arrays provide clone() intrinsically; no declaring class-file method.
-            if (owner.startsWith("[") && name.equals("clone")) continue;
-            if (patch) patchLinks++; else stockLinks++;
-            Member target=member(owner,name,desc,method,new HashSet<>());
-            String link=(patch ? "PATCH" : "STOCK") + " " + c.name + "." + m.name + m.desc
-                + " -> " + owner + "." + name + desc;
-            if (target == null) { errors.add("MISSING " + link); continue; }
-            boolean staticUse=n.getOpcode()==Opcodes.INVOKESTATIC || n.getOpcode()==Opcodes.GETSTATIC
-                || n.getOpcode()==Opcodes.PUTSTATIC;
-            if (staticUse != ((target.access & Opcodes.ACC_STATIC) != 0)) errors.add("STATIC " + link);
-            // Final.jar inlines access$ into otherwise illegal private accesses for decompilation.
-            // Its stock callers are checked for existence only; the combined.jar pass checks access.
-            if ((patch || !jars.get(1).getName().endsWith("-final.jar")) && !accessible(c.name,target))
-                errors.add("ACCESS " + link);
+            String[] use=use(n);
+            if (use != null) check(c.name, "." + m.name + m.desc, use, patch);
         }
     }
+    static void check(String caller, String where, String[] use, boolean patch) throws IOException {
+        String owner=use[1], name=use[2], desc=use[3]; boolean method=use[0].endsWith("m");
+        if (!patch && !affected(owner)) return;
+        // Arrays provide clone() intrinsically; no declaring class-file method.
+        if (owner.startsWith("[") && name.equals("clone")) return;
+        if (patch) patchLinks++; else stockLinks++;
+        Member target=member(owner,name,desc,method,new HashSet<>());
+        String link=(patch ? "PATCH" : "STOCK") + " " + caller + where + " -> " + owner + "." + name + desc;
+        if (target == null) { errors.add("MISSING " + link); return; }
+        if (use[0].startsWith("s") != ((target.access & Opcodes.ACC_STATIC) != 0)) errors.add("STATIC " + link);
+        // Final.jar inlines access$ into otherwise illegal private accesses for decompilation.
+        // Its stock callers are checked for existence only; the combined.jar pass checks access.
+        if ((patch || list != null || !jars.get(1).getName().endsWith("-final.jar")) && !accessible(caller,target))
+            errors.add("ACCESS " + link);
+    }
     public static void main(String[] args) throws Exception {
-        for (String arg : args) jars.add(new JarFile(arg));
+        for (String arg : args) {
+            boolean names=jars.size() == 1 && StockSignatures.isList(arg);
+            if (names) list=StockSignatures.read(new File(arg));
+            jars.add(names ? null : new JarFile(arg));
+        }
         for (Enumeration<JarEntry> e=jars.get(0).entries();e.hasMoreElements();) {
             JarEntry entry=e.nextElement();
             if (entry.getName().endsWith(".class")) patched.add(entry.getName().replace(".class",""));
         }
+        // A list leaves out what stock uses of the class library.
+        if (list != null) for (String name : patched)
+            if (StockSignatures.library(name)) throw new AssertionError("a list cannot check a patched " + name);
         for (String name : patched)
             check(read(jars.get(0).getInputStream(jars.get(0).getJarEntry(name + ".class"))),true);
         int stockClasses=0;
-        for (Enumeration<JarEntry> e=jars.get(1).entries();e.hasMoreElements();) {
+        if (list != null) for (String name : list.classes.keySet()) {
+            if (patched.contains(name)) continue;
+            for (String[] use : list.uses.get(name)) check(name,"",use,false);
+            stockClasses++;
+        } else for (Enumeration<JarEntry> e=jars.get(1).entries();e.hasMoreElements();) {
             JarEntry entry=e.nextElement();
             if (!entry.getName().endsWith(".class") || patched.contains(entry.getName().replace(".class",""))) continue;
             check(read(jars.get(1).getInputStream(entry)),false); stockClasses++;
@@ -119,7 +147,7 @@ public final class JavaStockLinkageAudit {
         for (String error : errors) System.out.println(error);
         System.out.println("JavaStockLinkageAudit: " + patched.size() + " patch classes / " + stockClasses
             + " remaining stock classes; links patch=" + patchLinks + " stock=" + stockLinks + "; errors=" + errors.size());
-        for (JarFile jar : jars) jar.close();
+        for (JarFile jar : jars) if (jar != null) jar.close();
         if (!errors.isEmpty()) throw new AssertionError("Unresolved stock/patch member links");
     }
 }

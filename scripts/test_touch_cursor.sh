@@ -24,7 +24,7 @@ if [ -n "${MU1316_AIRPLAY:-}" ]; then
     python3 "$root/tests/test_cursor_firmware_hid.py" "$MU1316_AIRPLAY"
 fi
 java_need_jxe2jar test_touch_cursor
-"$JAVA8_HOME/bin/javac" -extdirs "" -cp "$ASM_CP" -d "$tmp" "$root/tests/JavaStockLinkageAudit.java"
+"$JAVA8_HOME/bin/javac" -extdirs "" -cp "$ASM_CP" -d "$tmp" "$root/tests/JavaStockLinkageAudit.java" "$root/tests/StockSignatures.java"
 for stock in MU1316-final.jar MU1316-combined.jar; do
     "$JAVA8_HOME/bin/java" -Xmx1g -cp "$tmp:$ASM_CP" JavaStockLinkageAudit "$jar" \
         "$JXE2JAR/out/$stock" "$JXE2JAR/libs/jcl/MHI2Q_US_AUG22_P5087_MU1316/jcl.jar" \
