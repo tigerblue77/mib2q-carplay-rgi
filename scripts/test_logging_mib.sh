@@ -146,4 +146,14 @@ sed -i.bak 's/rm -f "$2/rm -rf "$2/' "$T/bin.report/mount"
 [ "$(report "$T/locked")" = result=saved ] && [ -f "$T/locked/carplay_logs/001/info.txt" ] || fail report "read-only card"
 [ "$(grep -- '-u' "$T/mount.log" | tr '\n' ' ')" = "-uw $T/locked -ur $T/locked " ] || fail report "read-only card not left as it was: $(cat "$T/mount.log")"
 
-echo "logging M.I.B.: highest+1 numbering, /tmp logs, SI dumps, cores once, verbose marker:$shells; private data:$awks; menu report PASS"
+# "phone": what the page on the phone downloads.  No card, nothing private, only the last one kept.
+phone() { CP_LOG_SRC=$T/priv CP_CORE_SRC=$T/core CP_REPORT_STAGE=$T/stage /bin/sh "$T/unit/carplay_report.sh" phone 2>/dev/null; }
+mkdir -p "$T/stage"; : > "$T/stage/old"; echo bplist > "$T/priv/carplay_x.bplist"
+phone > /dev/null; phone > "$T/phone.out"
+S=$T/stage/carplay_logs
+[ "$(tail -n 1 "$T/phone.out")" = result=saved ] && grep -qx "folder=$S/001" "$T/phone.out" || fail phone "$(tail -n 3 "$T/phone.out")"
+[ "$(ls -A "$T/stage" "$S" | grep -c .)" = 4 ] || fail phone "more than the last report is kept: $(ls -A "$T/stage" "$S")"
+[ "$(grep '^file=' "$T/phone.out" | sort)" = "$(find "$S" -type f | sed 's/^/file=/' | sort)" ] || fail phone "list of files"
+grep -q "^file=$S/001/tmp/carplay_java.log$" "$T/phone.out" && ! grep -q bplist "$T/phone.out" || fail phone "logs missing, or a private file listed"
+
+echo "logging M.I.B.: highest+1 numbering, /tmp logs, SI dumps, cores once, verbose marker:$shells; private data:$awks; menu and phone report PASS"

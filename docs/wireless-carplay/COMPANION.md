@@ -1,0 +1,46 @@
+# CarPlay companion and phone access
+
+_What the CarPlay menu cannot do from the HMI's Java, and the page for the phone. Tested on a PC only, not on a unit yet._
+
+---
+
+[Wireless overview](README.md) · [Source](../../wireless/companion/) · [Collecting logs](../build-and-deploy/DEPLOY_AND_RELEASE.md)
+
+## 📋 What it is
+
+`carplay-companion` is a small Rust program without dependencies. `rc.local` starts it with the wireless stack, and starts it again if it ends. It connects to the menu (`CompanionServer.java`, `127.0.0.1:19812`) and waits. Units without the wireless stack have neither the program nor its rows.
+
+| From the menu | To the menu | Row |
+|---|---|---|
+| `report` | `report=busy`, `saved`, `no_card`, `failed` | Save a bug report |
+| `open`, `close` | `page=open ADDRESS CODE`, `closed`, `no_hotspot`, `failed` | Phone access |
+
+## 🔐 Phone access
+
+The driver presses "Phone access" on the MMI. The row then shows an address and a code of six digits. A phone on the car's Wi-Fi opens the address, enters the code, and can create a bug report and download it. Nothing listens before that.
+
+| Risk | What limits it |
+|---|---|
+| Someone else on the hotspot | A new code at each opening, five tries, then the page closes. |
+| Page left open | It closes ten minutes after the last use, when the driver presses the row again, and when the HMI restarts. |
+| Access from the mobile network | It listens on the hotspot's own address (`CP_IP_ADDRESS`), and PF lets port 8080 in from `uap0` only. |
+| Another website in the phone's browser | Each request needs the exact `Host` and an `X-Session` header, which a browser does not let another site send. |
+| A request that asks for more than planned | `Web::answer` lists every request. None carries a file name, a path or a command. |
+| Personal data | The report is the public part only, cleaned by the same script. Crash dumps stay on the unit. |
+
+It is plain HTTP: a certificate for a local address would only give a warning on the phone. Someone who knows the Wi-Fi password and records the traffic could read the code and the report. The page shows no password and no key.
+
+## 📥 The report for the phone
+
+`carplay_report.sh phone` needs no SD card. It writes the cleaned files to `/mnt/ota/system/carplay_report`, beside the unit's own core dumps, and lists them. The companion puts them in a zip file in memory and deletes them. What a power cut leaves there is deleted by the next run.
+
+## ✅ Checks
+
+```sh
+cargo test --manifest-path wireless/companion/Cargo.toml
+bash scripts/test_java_transports.sh
+sh scripts/test_logging_mib.sh
+python3 tests/upmix_lang_test.py
+```
+
+To verify on a unit: whether port 8080 is free, whether the page opens while the phone uses wireless CarPlay, and the playback while a report is made.

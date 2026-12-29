@@ -19,7 +19,9 @@
 #
 # The installer also puts this script on the unit as hooks/carplay_report.sh. "Save a bug report"
 # in the CarPlay menu runs it there as `carplay_report.sh report`: same folders, on the first
-# card that can take them, without going through the Green Engineering Menu.
+# card that can take them, without going through the Green Engineering Menu.  For the page on the
+# phone, `carplay_report.sh phone` needs no card: it keeps only what can be published, in a folder
+# of the unit that the next run replaces, and lists the files for carplay-companion to send.
 # Copyright (c) 2026 LuKa (@LuKa_dev)
 set -u
 PATH=/proc/boot:/bin:/usr/bin:/usr/sbin:/sbin:/mnt/app/armle/bin:/mnt/app/armle/usr/bin:/mnt/app/armle/sbin:/mnt/app/armle/usr/sbin
@@ -34,13 +36,14 @@ if [ ! -d /mnt/app/eso/hmi/lsd ] && [ -d /net/mmx/mnt/app/eso/hmi/lsd ]; then
     exec on -f mmx /bin/sh "$D/custom.sh" ${1+"$@"}
 fi
 
-REPORT=
-if [ "${1:-}" = report ]; then
+REPORT=; PHONE=
+[ "${1:-}" = phone ] && PHONE=${CP_REPORT_STAGE:-/mnt/ota/system/carplay_report}    # beside the unit's own core dumps
+if [ "${1:-}" = report ] || [ -n "$PHONE" ]; then
     REPORT=1
     # CarPlay may be playing: a full sloginfo at normal priority disturbs the audio.
     if [ -z "${CP_REPORT_LOW:-}" ] && command -v on >/dev/null 2>&1; then
         CP_REPORT_LOW=1; export CP_REPORT_LOW
-        exec on -p 5 /bin/sh "$D/${0##*/}" report
+        exec on -p 5 /bin/sh "$D/${0##*/}" "$1"
     fi
 fi
 
@@ -51,7 +54,11 @@ CARD=${D%/mod}                           # this script sits in <card>/mod/
 # because a failed redirection on ":" ends a POSIX shell.
 can_write() { ( : > "$1/.carplay_write_test" ) 2>/dev/null && rm -f "$1/.carplay_write_test"; }
 READONLY=
-if [ -n "$REPORT" ]; then
+if [ -n "$PHONE" ]; then
+    CARD=$PHONE
+    rm -rf "$PHONE"
+    mkdir "$PHONE" || { echo "FAILED mkdir $PHONE"; exit 1; }
+elif [ -n "$REPORT" ]; then
     # The M.I.B. card first, then any other card or stick, never the one that holds the maps.
     CARD=
     CARDS=${CP_REPORT_CARDS:-/fs/sda0 /fs/sdb0 /fs/usb0_0}      # override only for a host test
@@ -367,7 +374,7 @@ run foreign_find.txt find /mnt/app /mnt/system -name 'mibr-*' -o -name '*altscre
 mkdir "$OUT/tmp" "$PRIV/tmp"
 for f in "$SRC"/*.log "$SRC"/*.log.* "$SRC"/carplay_* "$SRC"/spatial_* "$SRC"/*.pid "$SRC"/mhi2q_* "$SRC"/dhcpd.leases; do
     [ -f "$f" ] || continue
-    case $f in *.bplist) to=$PRIV/tmp ;; *) to=$OUT/tmp ;; esac      # binary, may name the phone
+    case $f in *.bplist) to=$PRIV/tmp; [ -z "$PHONE" ] || continue ;; *) to=$OUT/tmp ;; esac      # binary, may name the phone
     cp "$f" "$to/" 2>/dev/null || echo "copy failed: $f" >> "$OUT/info.txt"
 done
 
@@ -392,7 +399,7 @@ done
 mkdir "$PRIV/si_errors"
 i=0
 for f in $(ls -t "$SRC"/smartphone_integrator_error_*.tar.gz 2>/dev/null); do
-    [ $i -lt 5 ] || break
+    [ $i -lt 5 ] && [ -z "$PHONE" ] || break
     cp "$f" "$PRIV/si_errors/" 2>/dev/null && i=$((i+1))
 done
 
@@ -404,6 +411,7 @@ CORE=${CP_CORE_SRC:-/mnt/ota/system/core}
 case $last in ?) PREV=$BASE/00$last ;; ??) PREV=$BASE/0$last ;; *) PREV=$BASE/$last ;; esac
 mkdir "$PRIV/core"
 for f in "$CORE"/*; do
+    [ -z "$PHONE" ] || break
     [ -f "$f" ] && [ -s "$f" ] || continue          # also skips the empty EBNavFreezeLog.N slots
     for p in "$PREV-private/core/${f##*/}" "$PREV/core/${f##*/}"; do      # the second: older saves
         [ -f "$p" ] && [ "$(wc -c < "$p")" = "$(wc -c < "$f")" ] && continue 2
@@ -430,8 +438,11 @@ for f in "$@"; do
     left=$((left+1)); mv -f "$f" "$PRIV/" || rm -f "$f"
 done
 [ "$left" = 0 ] || echo "WARN $left file(s) could not be cleaned: see $PRIV"
-echo "cleaned     $(($# - left)) of $# text files, the rest is in $NN-private" >> "$OUT/info.txt"
-{
+rest="is in $NN-private"
+[ -z "$PHONE" ] || rest="and the crash dumps are not in this copy"
+echo "cleaned     $(($# - left)) of $# text files, the rest $rest" >> "$OUT/info.txt"
+[ -z "$PHONE" ] || rm -rf "$PRIV"
+[ -n "$PHONE" ] || {
     echo "Do not publish this folder. It holds what could not be cleaned: crash dumps (a copy of"
     echo "a program's memory), diagnostic archives, and the list of what each placeholder replaces."
     echo "Send a file of it to the developer only when asked for it, and privately."
@@ -445,6 +456,12 @@ if ( : > "$SRC/carplay_verbose" ) 2>/dev/null; then
     echo "verbose on: $SRC/carplay_verbose (hook: next phone connect; cluster renderer: now)"
 else
     echo "WARN could not create $SRC/carplay_verbose"
+fi
+if [ -n "$PHONE" ]; then
+    echo "folder=$OUT"
+    for f in "$OUT"/* "$OUT"/tmp/* "$OUT"/config/*; do [ ! -f "$f" ] || echo "file=$f"; done
+    echo "result=saved"
+    exit 0
 fi
 echo "DONE: $OUT (attach this one), $PRIV (keep this one)"
 echo "Reconnect the phone, use CarPlay, then run this again to save the verbose session."

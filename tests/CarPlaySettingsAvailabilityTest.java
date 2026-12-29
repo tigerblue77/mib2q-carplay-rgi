@@ -133,7 +133,7 @@ public final class CarPlaySettingsAvailabilityTest {
             invoke(factory,"buildCarPlaySettingsScreen",new Class[]{Screen.class,int.class},screen,0);
             audio=(MenuItemController)screen.findViews(2500500)[0];
             mix=(MenuItemController)screen.findViews(2500501)[0];
-            final int expectedRows=CompanionServer.isInstalled() ? 32 : 31;
+            final int expectedRows=CompanionServer.isInstalled() ? 33 : 31;
             check(menu.getChildrenSize()==expectedRows,"all settings + 5 section headers must exist for amp "+amp+" (got "+menu.getChildrenSize()+")");
             // Verify all 5 non-focusable section headers (Connection, Audio, Cluster & Navigation, Touchpad, Buttons)
             int[] headerIndices=new int[]{0,5,8,18,23};
@@ -280,7 +280,7 @@ public final class CarPlaySettingsAvailabilityTest {
             put(MenuController.class,menu,"focusedIndex",new MenuItemIndex(1,0));
         }
         void verify(boolean enabled) throws Exception {
-            final int expectedRows=CompanionServer.isInstalled() ? 32 : 31;
+            final int expectedRows=CompanionServer.isInstalled() ? 33 : 31;
             check(audio.isEnabled()==enabled && mix.isEnabled()==enabled,"wrong native enabled state");
             check(menu.getChildrenSize()==expectedRows && menu.getChild(6)==audio && menu.getChild(7)==mix,"rows removed/reordered");
             check(audio.getParent()==menu && mix.getParent()==menu,"row detached");
@@ -363,6 +363,7 @@ public final class CarPlaySettingsAvailabilityTest {
             drain();
             check(row.getInfolineTextIdEnabled()==hints[i],"hint of report state "+states[i]);
         }
+        verifyPhonePageRow(f);
         // Pressed, with no companion connected: the row says so instead of waiting.
         Runnable press=(Runnable)field(row.getClass(),"action").get(row);
         CompanionServer.getInstance().start();
@@ -370,6 +371,20 @@ public final class CarPlaySettingsAvailabilityTest {
         for(int i=0;i<300 && CompanionServer.getInstance().reportState()!=CompanionServer.REPORT_FAILED;i++) Thread.sleep(10);
         Thread.sleep(50); drain();
         check(row.getInfolineTextIdEnabled()==CarPlaySettingsUi.TEXT_REPORT_FAILED,"press without the companion");
+    }
+
+    static void verifyPhonePageRow(Fixture f) throws Exception {
+        MenuItemController row=(MenuItemController)f.menu.getChild(32);
+        check(row.getLabelId()==CarPlaySettingsUi.TEXT_PHONE_PAGE,"phone access row wrong labelId");
+        check(row.getInfolineTextIdEnabled()==CarPlaySettingsUi.TEXT_PHONE_PAGE_HINT,"phone access closed hint");
+        String[] said=new String[]{"page=open 10.173.189.1:8080 012345","page=no_hotspot","page=failed","page=closed"};
+        int[] hints=new int[]{CarPlaySettingsUi.TEXT_PHONE_PAGE_OPEN,CarPlaySettingsUi.TEXT_PHONE_PAGE_NO_HOTSPOT,
+            CarPlaySettingsUi.TEXT_PHONE_PAGE_FAILED,CarPlaySettingsUi.TEXT_PHONE_PAGE_HINT};
+        for(int i=0;i<said.length;i++) {
+            invoke(CompanionServer.getInstance(),"received",new Class[]{String.class},said[i]);
+            drain();
+            check(row.getInfolineTextIdEnabled()==hints[i],"hint of "+said[i]);
+        }
     }
 
     static void verifyAppLinksOemSubmenu() throws Exception {

@@ -73,6 +73,41 @@ public final class CompanionServerTest {
         second.close();
         Thread.sleep(100);
         check(srv.reportState() == CompanionServer.REPORT_SAVED, "a result outlives the connection");
-        System.out.println("CompanionServerTest: press, results, restart of the companion PASS");
+        page(srv);
+        System.out.println("CompanionServerTest: press, results, page for the phone, restart of the companion PASS");
+    }
+
+    static void waitForPage(CompanionServer srv, int state, String what) throws Exception {
+        for (int i = 0; i < 300 && srv.pageState() != state; i++) Thread.sleep(10);
+        check(srv.pageState() == state, what + " (state " + srv.pageState() + ")");
+    }
+
+    static void page(CompanionServer srv) throws Exception {
+        srv.togglePage();
+        waitForPage(srv, CompanionServer.PAGE_FAILED, "opened without the companion");
+        Socket s = connect(srv);
+        say(s, "page=closed\n");
+        waitForPage(srv, CompanionServer.PAGE_CLOSED, "client seen");
+        BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), "UTF-8"));
+        srv.togglePage();
+        srv.togglePage();
+        check(srv.pageState() == CompanionServer.PAGE_OPENING, "opening");
+        check("open".equals(in.readLine()), "asked to open");
+        say(s, "page=no_hotspot\n");
+        waitForPage(srv, CompanionServer.PAGE_NO_HOTSPOT, "no hotspot");
+        srv.togglePage();
+        check("open".equals(in.readLine()), "asked again");
+        say(s, "page=open 10.173.189.1:8080 012345\n");
+        waitForPage(srv, CompanionServer.PAGE_OPEN, "open");
+        check("http://10.173.189.1:8080   PIN 012345".equals(srv.pageText()), srv.pageText());
+        srv.togglePage();
+        check("close".equals(in.readLine()), "asked to close");
+        check(srv.pageState() == CompanionServer.PAGE_OPEN, "open until the companion says otherwise");
+        say(s, "page=closed\n");
+        waitForPage(srv, CompanionServer.PAGE_CLOSED, "closed");
+        say(s, "page=open 10.173.189.1:8080 543210\n");
+        waitForPage(srv, CompanionServer.PAGE_OPEN, "open again");
+        s.close();
+        waitForPage(srv, CompanionServer.PAGE_CLOSED, "closed with the companion");
     }
 }

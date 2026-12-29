@@ -4291,6 +4291,161 @@ CM_REPORT = {
     ],
 }
 
+# "Phone access" row: label, then its hints when closed, without the hotspot, failed. The address and
+# the code of the open page come from the Java.
+CM_PHONE = {
+    "en": [
+        "Phone access",
+        "Open a page for your phone on the car's Wi-Fi, for 10 minutes",
+        "Turn on the car's Wi-Fi hotspot first",
+        "Phone access could not be opened",
+    ],
+    "de": [
+        "Telefonzugriff",
+        "Seite f\u00fcrs Telefon im WLAN des Autos \u00f6ffnen, f\u00fcr 10 Minuten",
+        "Zuerst den WLAN-Hotspot des Autos einschalten",
+        "Telefonzugriff konnte nicht ge\u00f6ffnet werden",
+    ],
+    "ru": [
+        "\u0414\u043e\u0441\u0442\u0443\u043f \u0441 \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u0430",
+        "\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0443 \u0434\u043b\u044f \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u0430 \u0432 Wi-Fi \u0430\u0432\u0442\u043e\u043c\u043e\u0431\u0438\u043b\u044f \u043d\u0430 10 \u043c\u0438\u043d",
+        "\u0421\u043d\u0430\u0447\u0430\u043b\u0430 \u0432\u043a\u043b\u044e\u0447\u0438\u0442\u0435 \u0442\u043e\u0447\u043a\u0443 \u0434\u043e\u0441\u0442\u0443\u043f\u0430 Wi-Fi \u0430\u0432\u0442\u043e\u043c\u043e\u0431\u0438\u043b\u044f",
+        "\u041d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c \u043e\u0442\u043a\u0440\u044b\u0442\u044c \u0434\u043e\u0441\u0442\u0443\u043f \u0441 \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u0430",
+    ],
+    "uk": [
+        "\u0414\u043e\u0441\u0442\u0443\u043f \u0437 \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u0443",
+        "\u0412\u0456\u0434\u043a\u0440\u0438\u0442\u0438 \u0441\u0442\u043e\u0440\u0456\u043d\u043a\u0443 \u0434\u043b\u044f \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u0443 \u0443 Wi-Fi \u0430\u0432\u0442\u043e \u043d\u0430 10 \u0445\u0432",
+        "\u0421\u043f\u043e\u0447\u0430\u0442\u043a\u0443 \u0443\u0432\u0456\u043c\u043a\u043d\u0456\u0442\u044c \u0442\u043e\u0447\u043a\u0443 \u0434\u043e\u0441\u0442\u0443\u043f\u0443 Wi-Fi \u0430\u0432\u0442\u043e\u043c\u043e\u0431\u0456\u043b\u044f",
+        "\u041d\u0435 \u0432\u0434\u0430\u043b\u043e\u0441\u044f \u0432\u0456\u0434\u043a\u0440\u0438\u0442\u0438 \u0434\u043e\u0441\u0442\u0443\u043f \u0437 \u0442\u0435\u043b\u0435\u0444\u043e\u043d\u0443",
+    ],
+    "ar": [
+        "\u0627\u0644\u0648\u0635\u0648\u0644 \u0645\u0646 \u0627\u0644\u0647\u0627\u062a\u0641",
+        "\u0641\u062a\u062d \u0635\u0641\u062d\u0629 \u0644\u0647\u0627\u062a\u0641\u0643 \u0639\u0628\u0631 Wi-Fi \u0627\u0644\u0633\u064a\u0627\u0631\u0629 \u0644\u0645\u062f\u0629 10 \u062f\u0642\u0627\u0626\u0642",
+        "\u0634\u063a\u0651\u0644 \u0646\u0642\u0637\u0629 \u0627\u062a\u0635\u0627\u0644 Wi-Fi \u0641\u064a \u0627\u0644\u0633\u064a\u0627\u0631\u0629 \u0623\u0648\u0644\u0627\u064b",
+        "\u062a\u0639\u0630\u0631 \u0641\u062a\u062d \u0627\u0644\u0648\u0635\u0648\u0644 \u0645\u0646 \u0627\u0644\u0647\u0627\u062a\u0641",
+    ],
+    "cs": [
+        "P\u0159\u00edstup z telefonu",
+        "Otev\u0159e str\u00e1nku pro telefon na Wi-Fi vozu, na 10 minut",
+        "Nejprve zapn\u011bte hotspot Wi-Fi vozu",
+        "P\u0159\u00edstup z telefonu se nepoda\u0159ilo otev\u0159\u00edt",
+    ],
+    "da": [
+        "Adgang fra telefon",
+        "\u00c5bn en side til din telefon p\u00e5 bilens Wi-Fi i 10 minutter",
+        "Sl\u00e5 f\u00f8rst bilens Wi-Fi-hotspot til",
+        "Adgang fra telefon kunne ikke \u00e5bnes",
+    ],
+    "el": [
+        "\u03a0\u03c1\u03cc\u03c3\u03b2\u03b1\u03c3\u03b7 \u03b1\u03c0\u03cc \u03ba\u03b9\u03bd\u03b7\u03c4\u03cc",
+        "\u0386\u03bd\u03bf\u03b9\u03b3\u03bc\u03b1 \u03c3\u03b5\u03bb\u03af\u03b4\u03b1\u03c2 \u03b3\u03b9\u03b1 \u03c4\u03bf \u03ba\u03b9\u03bd\u03b7\u03c4\u03cc \u03c3\u03c4\u03bf Wi-Fi \u03c4\u03bf\u03c5 \u03bf\u03c7\u03ae\u03bc\u03b1\u03c4\u03bf\u03c2, 10 \u03bb\u03b5\u03c0\u03c4\u03ac",
+        "\u0395\u03bd\u03b5\u03c1\u03b3\u03bf\u03c0\u03bf\u03b9\u03ae\u03c3\u03c4\u03b5 \u03c0\u03c1\u03ce\u03c4\u03b1 \u03c4\u03bf hotspot Wi-Fi \u03c4\u03bf\u03c5 \u03bf\u03c7\u03ae\u03bc\u03b1\u03c4\u03bf\u03c2",
+        "\u0397 \u03c0\u03c1\u03cc\u03c3\u03b2\u03b1\u03c3\u03b7 \u03b1\u03c0\u03cc \u03ba\u03b9\u03bd\u03b7\u03c4\u03cc \u03b4\u03b5\u03bd \u03ac\u03bd\u03bf\u03b9\u03be\u03b5",
+    ],
+    "es": [
+        "Acceso desde el tel\u00e9fono",
+        "Abre una p\u00e1gina para el tel\u00e9fono en el Wi-Fi del coche, 10 min",
+        "Active primero el punto de acceso Wi-Fi del coche",
+        "No se pudo abrir el acceso desde el tel\u00e9fono",
+    ],
+    "fi": [
+        "K\u00e4ytt\u00f6 puhelimella",
+        "Avaa sivu puhelimelle auton Wi-Fi-verkossa 10 minuutiksi",
+        "Ota ensin auton Wi-Fi-tukiasema k\u00e4ytt\u00f6\u00f6n",
+        "K\u00e4ytt\u00f6\u00e4 puhelimella ei voitu avata",
+    ],
+    "fr": [
+        "Acc\u00e8s depuis le t\u00e9l\u00e9phone",
+        "Ouvre une page pour le t\u00e9l\u00e9phone sur le Wi-Fi de l'auto, 10 min",
+        "Activez d'abord le point d'acc\u00e8s Wi-Fi de la voiture",
+        "Impossible d'ouvrir l'acc\u00e8s depuis le t\u00e9l\u00e9phone",
+    ],
+    "hu": [
+        "El\u00e9r\u00e9s telefonr\u00f3l",
+        "Oldal megnyit\u00e1sa a telefonnak az aut\u00f3 Wi-Fi-j\u00e9n, 10 percre",
+        "El\u0151bb kapcsolja be az aut\u00f3 Wi-Fi hotspotj\u00e1t",
+        "A telefonos el\u00e9r\u00e9st nem siker\u00fclt megnyitni",
+    ],
+    "it": [
+        "Accesso dal telefono",
+        "Apre una pagina per il telefono sul Wi-Fi dell'auto, 10 minuti",
+        "Attiva prima l'hotspot Wi-Fi dell'auto",
+        "Impossibile aprire l'accesso dal telefono",
+    ],
+    "ja": [
+        "\u30b9\u30de\u30fc\u30c8\u30d5\u30a9\u30f3\u304b\u3089\u306e\u30a2\u30af\u30bb\u30b9",
+        "\u8eca\u306eWi-Fi\u3067\u30b9\u30de\u30fc\u30c8\u30d5\u30a9\u30f3\u7528\u30da\u30fc\u30b8\u309210\u5206\u9593\u958b\u304d\u307e\u3059",
+        "\u5148\u306b\u8eca\u306eWi-Fi\u30db\u30c3\u30c8\u30b9\u30dd\u30c3\u30c8\u3092\u30aa\u30f3\u306b\u3057\u3066\u304f\u3060\u3055\u3044",
+        "\u30b9\u30de\u30fc\u30c8\u30d5\u30a9\u30f3\u304b\u3089\u306e\u30a2\u30af\u30bb\u30b9\u3092\u958b\u3051\u307e\u305b\u3093\u3067\u3057\u305f",
+    ],
+    "ms": [
+        "Akses telefon",
+        "Buka halaman untuk telefon pada Wi-Fi kereta selama 10 minit",
+        "Hidupkan hotspot Wi-Fi kereta dahulu",
+        "Akses telefon tidak dapat dibuka",
+    ],
+    "nb": [
+        "Tilgang fra telefon",
+        "\u00c5pne en side for telefonen p\u00e5 bilens Wi-Fi i 10 minutter",
+        "Sl\u00e5 f\u00f8rst p\u00e5 bilens Wi-Fi-hotspot",
+        "Tilgang fra telefon kunne ikke \u00e5pnes",
+    ],
+    "nl": [
+        "Toegang via telefoon",
+        "Open een pagina voor je telefoon op de wifi van de auto, 10 min",
+        "Schakel eerst de wifi-hotspot van de auto in",
+        "Toegang via telefoon kon niet worden geopend",
+    ],
+    "pl": [
+        "Dost\u0119p z telefonu",
+        "Otw\u00f3rz stron\u0119 dla telefonu w sieci Wi-Fi auta na 10 minut",
+        "Najpierw w\u0142\u0105cz hotspot Wi-Fi samochodu",
+        "Nie uda\u0142o si\u0119 otworzy\u0107 dost\u0119pu z telefonu",
+    ],
+    "pt": [
+        "Acesso pelo telefone",
+        "Abre uma p\u00e1gina para o telefone no Wi-Fi do carro, 10 minutos",
+        "Ative primeiro o hotspot Wi-Fi do carro",
+        "N\u00e3o foi poss\u00edvel abrir o acesso pelo telefone",
+    ],
+    "ro": [
+        "Acces de pe telefon",
+        "Deschide o pagin\u0103 pentru telefon pe Wi-Fi-ul ma\u0219inii, 10 minute",
+        "Activa\u021bi mai \u00eent\u00e2i hotspotul Wi-Fi al ma\u0219inii",
+        "Accesul de pe telefon nu a putut fi deschis",
+    ],
+    "sl": [
+        "Dostop s telefonom",
+        "Odpre stran za telefon v omre\u017eju Wi-Fi avtomobila za 10 minut",
+        "Najprej vklopite dostopno to\u010dko Wi-Fi avtomobila",
+        "Dostopa s telefonom ni bilo mogo\u010de odpreti",
+    ],
+    "sv": [
+        "\u00c5tkomst fr\u00e5n telefon",
+        "\u00d6ppna en sida f\u00f6r telefonen p\u00e5 bilens Wi-Fi i 10 minuter",
+        "Sl\u00e5 f\u00f6rst p\u00e5 bilens Wi-Fi-hotspot",
+        "\u00c5tkomst fr\u00e5n telefon kunde inte \u00f6ppnas",
+    ],
+    "tr": [
+        "Telefondan eri\u015fim",
+        "Arac\u0131n Wi-Fi a\u011f\u0131nda telefonunuz i\u00e7in 10 dakikal\u0131k sayfa a\u00e7ar",
+        "\u00d6nce arac\u0131n Wi-Fi eri\u015fim noktas\u0131n\u0131 a\u00e7\u0131n",
+        "Telefondan eri\u015fim a\u00e7\u0131lamad\u0131",
+    ],
+    "zh": [
+        "\u624b\u673a\u8bbf\u95ee",
+        "\u5728\u8f66\u8f7d Wi-Fi \u4e0a\u4e3a\u624b\u673a\u6253\u5f00\u9875\u9762,\u6301\u7eed 10 \u5206\u949f",
+        "\u8bf7\u5148\u6253\u5f00\u8f66\u8f7d Wi-Fi \u70ed\u70b9",
+        "\u65e0\u6cd5\u6253\u5f00\u624b\u673a\u8bbf\u95ee",
+    ],
+    "zh_HK": [
+        "\u624b\u6a5f\u5b58\u53d6",
+        "\u5728\u8eca\u8f09 Wi-Fi \u4e0a\u70ba\u624b\u6a5f\u958b\u555f\u9801\u9762,\u6301\u7e8c 10 \u5206\u9418",
+        "\u8acb\u5148\u958b\u555f\u8eca\u8f09 Wi-Fi \u71b1\u9ede",
+        "\u7121\u6cd5\u958b\u555f\u624b\u6a5f\u5b58\u53d6",
+    ],
+}
+
 CM_OUR_LABELS = tuple(v[0] for v in CM_TEXTS.values())
 CM_ADDED_OUR_SLOTS = tuple(
     set(vals[i] for vals in CM_TEXTS_EXTRA.values()) for i in range(-8, 0)
@@ -4320,7 +4475,7 @@ def texts(loc, strs):
 def cm_texts(loc):
     base = _lang(CM_TEXTS, loc)
     extra = _lang(CM_TEXTS_EXTRA, loc)
-    return list(base) + list(extra) + list(_lang(CM_REPORT, loc))
+    return list(base) + list(extra) + list(_lang(CM_REPORT, loc)) + list(_lang(CM_PHONE, loc))
 
 def zip_write_to(f, names, meta, raw):
     """ldzip.zip_write, streamed: the same bytes without building the archive in
