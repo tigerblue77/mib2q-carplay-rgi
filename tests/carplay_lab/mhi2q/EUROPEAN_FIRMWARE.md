@@ -24,8 +24,6 @@ The volumes, as the lab checks them:
 | `hmi.img` | `/lsd.jxe` and `/jre/bin/j9` (mounted on `/ifs`) | 256 MiB |
 | `system.img` | `/etc/eso/production` (mounted on `/mnt/system`) | 16 MiB |
 
-They are the same three images as in the MU1316 kit. The repository has no script that splits a firmware into them. If you made the MU1316 ones, repeat what you did then.
-
 `$EXTRACTED` needs only these files:
 
 ```
@@ -34,6 +32,29 @@ ifs2/ifs_coreservices3/lib/libbacktrace.so.1
 ifs2/ifs_display/proc/boot/libcommonUtils.so
 ifs2/ifs_hmi/ifs/lsd.jxe
 ```
+
+### Make them from an update package
+
+If you own the update package of the unit's firmware, `lab.sh split` makes both folders. Unpack the package first, for example with 7-Zip, so that it holds an `MMX2QC` directory:
+
+```sh
+$lab split --profile $PROFILE --package /path/to/unpacked-package --out /path/to/split
+IMAGES=/path/to/split/images
+EXTRACTED=/path/to/split/firmware
+```
+
+`$lab` and `$PROFILE` are set under [Run it](#run-it). The tool only reads the package and downloads nothing. It recognizes the parts by their content and stops if one is missing or found twice. It also stops if the package names another train, or if `lsd.jxe` has the wrong size.
+
+- `app.img` and `system.img` are copies of the volumes in `MMX2QC/app` and `MMX2QC/efs-sys`.
+- `hmi.img` is rebuilt from the `ifs_hmi` image in `MMX2QC/mifs-stage2`, with `mkqnx6fsimg` from the toolchain image. It is then read back and compared with its source. Because it is rebuilt, its hash cannot be compared with someone else's.
+
+It has only been tested on small generated files, never on a real package. If you have the MU1316 package and its `hmi.img`, check the tool on them first. For that train it compares every other file with the hashes in the repository:
+
+```sh
+$lab split --profile mu1316 --package /path/to/mu1316-package --out /tmp/mu1316-split --compare-hmi /path/to/mu1316/hmi.img
+```
+
+Two cases stop it on purpose: a stage 2 image compressed as LZOZ, and programs that `mkifs` changed to run in place. If you meet one, extract `ifs2.img` with QNX's `dumpifs` and tell us which.
 
 ## Prepare the machine
 
@@ -130,6 +151,6 @@ $lab publish --commit "$(git rev-parse HEAD)" --out public.json "$RESULTS"/*/res
 Please post:
 
 1. `public.json`. It has the train, the mode, pass or fail, the stages reached, counts and hashes. [publish.py](publish.py) lists every field it lets through.
-2. `~/.local/share/mhi2-carplay/pins/<profile>.json`. It has SHA-256 hashes and one file size. With it, the train can be pinned for everyone.
+2. `~/.local/share/mhi2-carplay/pins/<profile>.json`. It has SHA-256 hashes and one file size. With it, the train can be pinned for everyone. If you used `lab.sh split`, post its `sources.json` too: it has the hash of `ifs2.img`, which does not depend on who made `hmi.img`.
 3. The commit, if you changed anything in the lab, and what you changed.
 4. The name of the last command that worked. If a command failed before it made a `result.json`, say which one and describe the error in your own words, without file contents or paths from the firmware.
