@@ -12,6 +12,8 @@
 #   build/uninstall_<stamp>.zip
 #   build/logging_<stamp>.zip
 #   build/rescue_<stamp>.zip
+#
+# CARPLAY_SIGN_KEY=<SSH private key> signs the install package (scripts/release_signature.py).
 set -e
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -262,6 +264,11 @@ lines = ['%s  %s\n' % (hashlib.sha256(p.read_bytes()).hexdigest(), p.relative_to
          for p in sorted(mod.rglob('*')) if p.is_file()]
 (mod / 'carplay/manifest.sha256').write_text(''.join(lines))
 PYSUMS
+SIGNED="no (CARPLAY_SIGN_KEY is not set)"
+if [ -n "${CARPLAY_SIGN_KEY:-}" ]; then
+  python3 "$SCRIPT_DIR/release_signature.py" sign "$MOD" "$CARPLAY_SIGN_KEY"
+  SIGNED=yes
+fi
 
 # Flat M.I.B. archives: mod/ sits directly at each ZIP root so extracting onto
 # the SD card root works without stripping an extra wrapper folder.
@@ -274,7 +281,7 @@ rm -f "$ZIP_OUT" "$UNINSTALL_ZIP_OUT" "$LOGGING_ZIP_OUT"
 echo "Built $BUILD_HUMAN from $GIT_REV$GIT_DIRTY, audio: yes, wireless: yes"
 ( cd "$PKG" && find . -type f | sort )
 echo "Staged:        build/release/{install,uninstall,logging}/mod"
-echo "Install zip:   build/$(basename "$ZIP_OUT")  (extract mod/ onto M.I.B. SD card root)"
+echo "Install zip:   build/$(basename "$ZIP_OUT")  (extract mod/ onto M.I.B. SD card root), signed: $SIGNED"
 echo "Uninstall zip: build/$(basename "$UNINSTALL_ZIP_OUT")"
 echo "Logging zip:   build/$(basename "$LOGGING_ZIP_OUT")"
 echo "Rescue zip:    build/$(basename "$RESCUE_ZIP_OUT")  (extract over an M.I.B. 3.7.1 SD card)"

@@ -11,6 +11,32 @@ Run `scripts/prepare_install.sh` from the repository root to build the unified r
 | `build/logging_<stamp>.zip` | `build/release/logging/mod/` | Collect logs and enable verbose logging |
 | `build/rescue_<stamp>.zip` | [`rescue_MoreIncredibleBash/`](../../rescue_MoreIncredibleBash/README.md) | Take the CarPlay jar off a unit stuck on the boot logo |
 
+### Signed releases
+
+A SHA-256 on a release page only shows that a download is complete. A signature also shows who built it. The key signs `mod/carplay/manifest.sha256`, which holds the sum of every file of the install package, the installer included. The other three archives are not signed.
+
+Once, on the computer that builds the releases:
+
+```sh
+ssh-keygen -t ed25519 -f ~/.ssh/mib2q_release -C mib2q-carplay-release   # with a passphrase
+```
+
+Add the public half to [`allowed_signers`](../../deploy/release/allowed_signers) and commit it. Then, for each release:
+
+```sh
+CARPLAY_SIGN_KEY=~/.ssh/mib2q_release ./scripts/prepare_install.sh
+```
+
+The private key stays off the repository and off GitHub, Actions secrets included: whoever has it can sign an install package. Keep a copy offline. To replace a key, add the new line first, and remove the old one a release later. A build with uncommitted changes is not signed.
+
+Anyone can check a download, on Linux, macOS or Windows (OpenSSH 8.1 or newer):
+
+```sh
+python3 scripts/release_signature.py verify install_<stamp>.zip
+```
+
+The installer on the unit does not ask for a signature, so home-made builds install as before.
+
 ### The artifact map
 
 | Card location under `mod/carplay/` | Contents and destination |
@@ -19,6 +45,7 @@ Run `scripts/prepare_install.sh` from the repository root to build the unified r
 | `root/mnt/app/eso/hmi/lsd/jars/` | Regional Java archives. The installer selects the variant for the unit. |
 | `root/mnt/app/eso/hmi/lsd/images/` | Static MMI UI image assets (`carplay_badge_20.png`, `carplay_badge_51.png`, `carplay_dolby_atmos.png`). |
 | `manifest.sha256` | SHA-256 of every file on the install card. The installer checks the card against it first and refuses a damaged copy. |
+| `manifest.sha256.sig` | SSH signature of `manifest.sha256`, in a signed release. |
 | `manifest.txt`, `build_info.txt` | Raw-copy file list and package identity, including commit, build date and audio/wireless selection. |
 | `binpatch.py` | Patches the unit’s own SI, BT stack, AirPlay receiver, audio driver (`deva` or `deva_512` + `acdb_512`), display manager and MCD where the respective checks pass. |
 | `wifi_runtime.py`, `wifi/runtime/` | Wi-Fi patcher, code/state payloads and manifest. The patcher checks the resident driver and io-pkt. |
