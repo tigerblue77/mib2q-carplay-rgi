@@ -6,6 +6,7 @@
 use crate::access::{Access, Login};
 use crate::http::Request;
 use crate::report;
+use crate::update::{Refused, Updates};
 use std::io::{ErrorKind, Result};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -20,12 +21,14 @@ const WIRELESS_ENV: &str = "/mnt/persist/carplay/wireless_carplay.env";
 const USUAL_ADDRESS: &str = "10.173.189.1";
 const CONNECTIONS: usize = 8;
 const SETTINGS_BYTES: usize = 64 * 1024;
+const MANIFEST_BYTES: u64 = 256 * 1024;
 const POLL: Duration = Duration::from_millis(100);
 /// The menu answers from the HMI's own thread, which is sometimes busy.
 const MENU_ANSWER: Duration = Duration::from_secs(5);
 
 pub struct Web {
     report_script: String,
+    updates: Updates,
     /// Sends a line to the menu.
     tell: Box<dyn Fn(&str) + Send + Sync>,
     state: Mutex<State>,
@@ -63,9 +66,14 @@ enum Report {
 }
 
 impl Web {
-    pub fn new(report_script: String, tell: impl Fn(&str) + Send + Sync + 'static) -> Arc<Self> {
+    pub fn new(
+        report_script: String,
+        updates: Updates,
+        tell: impl Fn(&str) + Send + Sync + 'static,
+    ) -> Arc<Self> {
         Arc::new(Self {
             report_script,
+            updates,
             tell: Box::new(tell),
             state: Mutex::default(),
             asking: Mutex::default(),
@@ -222,7 +230,7 @@ impl Web {
         match (method.as_str(), path.as_str()) {
             ("GET", "/api/status") => {
                 let word = self.state().report.word();
-                request.reply_text(200, &format!("report={word}\n"))
+                request.reply_text(200, &format!("report={word}\nupdate={}\n", self.updates.installed()))
             }
             ("GET", "/api/settings") => self.settings(request, "settings"),
             ("POST", "/api/settings") => match change(&request.text(32)?) {
@@ -239,6 +247,21 @@ impl Web {
                     Some(zip) => request.reply(200, "application/zip", &zip),
                     None => request.reply_text(404, "no report"),
                 }
+            }
+            ("POST", "/api/update") => {
+                let text = request.text(MANIFEST_BYTES)?;
+                update(request, self.updates.begin(&text))
+            }
+            ("POST", "/api/update/ready") => update(request, self.updates.finish()),
+            ("POST", path) if path.starts_with("/api/update/") => {
+                let index = path["/api/update/".len()..].parse().unwrap_or(usize::MAX);
+                let length = request.length;
+                let mut body = request.body();
+                let result = self.updates.receive(index, length, &mut body);
+                // A browser only reads the answer once it has sent everything.
+                std::io::copy(&mut body, &mut std::io::sink())?;
+                drop(body);
+                update(request, result)
             }
             ("POST", "/api/close") => {
                 request.reply_text(200, "closed")?;
@@ -301,6 +324,13 @@ impl Report {
             Report::Ready(_) => "ready",
             Report::Failed => "failed",
         }
+    }
+}
+
+fn update(request: &Request, result: std::result::Result<(), Refused>) -> Result<()> {
+    match result {
+        Ok(()) => request.reply_text(200, "ok"),
+        Err(word) => request.reply_text(409, word),
     }
 }
 

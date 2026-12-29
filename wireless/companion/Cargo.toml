@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2024"
 
 [workspace]
+exclude = ["vendor"]
 
-# No dependencies: the QNX build is offline, and this program runs as root.
+# The QNX build is offline, and this program runs as root: only what checks a signed update, vendored
+# unchanged, without their optional features. See NOTICE.md.
 [dependencies]
+ed25519-compact = { path = "vendor/ed25519-compact", default-features = false }
+hmac-sha256 = { path = "vendor/hmac-sha256" }

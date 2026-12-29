@@ -30,6 +30,8 @@ h2 + .row { border-top: 0 }
 .row input::before { content: ""; position: absolute; top: .2rem; left: .2rem; width: 1.55rem; height: 1.55rem; border-radius: 50%; background: #fff; transition: left .15s }
 .row input:checked { background: var(--main) }
 .row input:checked::before { left: 1.45rem }
+progress { display: block; width: 100%; height: .6rem; margin-bottom: .9rem; accent-color: var(--main) }
+a:not(.button) { color: var(--main) }
 button.plain { border: 1px solid var(--line); background: none; color: var(--text) }
 input { width: 100%; min-height: 3.4rem; margin-bottom: .9rem; border: 1px solid var(--line); border-radius: .75rem; background: none; color: inherit; font: 600 1.7rem/1 ui-monospace, monospace; letter-spacing: .3em; text-align: center }
 :focus-visible { outline: 3px solid var(--main); outline-offset: 2px }
@@ -58,6 +60,15 @@ input { width: 100%; min-height: 3.4rem; margin-bottom: .9rem; border: 1px solid
 <a id="download" class="button" download="carplay_report.zip" data-t="download" hidden></a>
 <button id="start" data-t="reportStart"></button>
 </section>
+<section id="update" hidden>
+<h2 data-t="update"></h2>
+<p id="version"></p>
+<p><span data-t="updateHint"></span> <a href="https://github.com/luka-dev/mib2q-carplay-rgi/releases/latest" target="_blank" rel="noreferrer" data-t="releases"></a></p>
+<p id="updateState" role="status" hidden></p>
+<progress id="sent" max="1" value="0" aria-labelledby="updateState" hidden></progress>
+<input id="package" type="file" accept=".zip,application/zip" hidden>
+<button id="choose" data-t="choose"></button>
+</section>
 <button id="end" class="plain" data-t="end"></button>
 </div>
 
@@ -74,6 +85,16 @@ const TEXTS = {
     report: 'Bug report', reportHint: 'Collects the logs of the car in a zip file that you can attach to an issue. Names, addresses and places are replaced.',
     reportStart: 'Create a report', busy: 'Collecting the logs. This takes a few minutes, keep this page open.',
     failed: 'The report could not be created.', download: 'Download the report',
+    update: 'Update', version: 'Installed version: ', releases: 'Latest release', choose: 'Choose the file',
+    updateHint: 'Without a computer. Download install_*.zip of the latest release with mobile data, then choose it here. The M.I.B. card must be in the car.',
+    sending: 'Sending to the car. Keep this page open.',
+    ready: 'The update is on the SD card. With the car parked and the ignition on, start it from the M.I.B. menu, as for the first installation.',
+    signature: 'This file is not a signed release. Nothing was changed.',
+    older: 'This version is older than the installed one. To go back, copy it to the SD card with a computer.',
+    no_card: 'The M.I.B. card is not in the car, or it is write-protected.',
+    card: 'The SD card could not be written. It still holds the previous package.',
+    package: 'This file is not a complete installation package. Nothing was changed.',
+    cut: 'The transfer stopped. The SD card still holds the previous package.',
     end: 'Disconnect', ended: 'Disconnected', endedHint: 'To connect again, open phone access in CarPlay settings, on the car’s screen.' },
   de: {
     code: 'Code', codeHint: 'Die sechs Ziffern aus den CarPlay-Einstellungen auf dem Bildschirm des Autos.', connect: 'Verbinden',
@@ -82,6 +103,16 @@ const TEXTS = {
     report: 'Fehlerbericht', reportHint: 'Sammelt die Logs des Autos in einer Zip-Datei für ein Issue. Namen, Adressen und Orte werden ersetzt.',
     reportStart: 'Bericht erstellen', busy: 'Logs werden gesammelt. Das dauert einige Minuten, diese Seite offen lassen.',
     failed: 'Der Bericht konnte nicht erstellt werden.', download: 'Bericht herunterladen',
+    update: 'Update', version: 'Installierte Version: ', releases: 'Neueste Version', choose: 'Datei auswählen',
+    updateHint: 'Ohne Computer. install_*.zip der neuesten Version über mobile Daten herunterladen und hier auswählen. Die M.I.B.-Karte muss im Auto stecken.',
+    sending: 'Wird an das Auto gesendet. Diese Seite offen lassen.',
+    ready: 'Das Update ist auf der SD-Karte. Bei geparktem Auto und eingeschalteter Zündung im M.I.B.-Menü starten, wie bei der ersten Installation.',
+    signature: 'Diese Datei ist keine signierte Version. Es wurde nichts geändert.',
+    older: 'Diese Version ist älter als die installierte. Um zurückzugehen, mit einem Computer auf die SD-Karte kopieren.',
+    no_card: 'Die M.I.B.-Karte steckt nicht im Auto oder ist schreibgeschützt.',
+    card: 'Die SD-Karte konnte nicht beschrieben werden. Sie enthält noch das vorherige Paket.',
+    package: 'Diese Datei ist kein vollständiges Installationspaket. Es wurde nichts geändert.',
+    cut: 'Die Übertragung wurde unterbrochen. Die SD-Karte enthält noch das vorherige Paket.',
     end: 'Trennen', ended: 'Getrennt', endedHint: 'Zum erneuten Verbinden den Telefonzugriff in den CarPlay-Einstellungen des Autos öffnen.' },
   es: {
     code: 'Código', codeHint: 'Las seis cifras que aparecen en los ajustes de CarPlay, en la pantalla del coche.', connect: 'Conectar',
@@ -90,6 +121,16 @@ const TEXTS = {
     report: 'Informe de error', reportHint: 'Reúne los registros del coche en un archivo zip para adjuntar a una incidencia. Se sustituyen nombres, direcciones y lugares.',
     reportStart: 'Crear un informe', busy: 'Reuniendo los registros. Tarda unos minutos, deje esta página abierta.',
     failed: 'No se pudo crear el informe.', download: 'Descargar el informe',
+    update: 'Actualización', version: 'Versión instalada: ', releases: 'Última versión', choose: 'Elegir el archivo',
+    updateHint: 'Sin ordenador. Descargue install_*.zip de la última versión con datos móviles y elíjalo aquí. La tarjeta M.I.B. debe estar en el coche.',
+    sending: 'Enviando al coche. Deje esta página abierta.',
+    ready: 'La actualización está en la tarjeta SD. Con el coche aparcado y el contacto dado, iníciela desde el menú M.I.B., como en la primera instalación.',
+    signature: 'Este archivo no es una versión firmada. No se ha cambiado nada.',
+    older: 'Esta versión es anterior a la instalada. Para volver atrás, cópiela en la tarjeta SD con un ordenador.',
+    no_card: 'La tarjeta M.I.B. no está en el coche o está protegida contra escritura.',
+    card: 'No se pudo escribir en la tarjeta SD. Conserva el paquete anterior.',
+    package: 'Este archivo no es un paquete de instalación completo. No se ha cambiado nada.',
+    cut: 'La transferencia se ha interrumpido. La tarjeta SD conserva el paquete anterior.',
     end: 'Desconectar', ended: 'Desconectado', endedHint: 'Para volver a conectar, abra el acceso desde el teléfono en los ajustes de CarPlay del coche.' },
   fr: {
     code: 'Code', codeHint: 'Les six chiffres affichés dans les réglages CarPlay, sur l’écran de la voiture.', connect: 'Se connecter',
@@ -98,6 +139,16 @@ const TEXTS = {
     report: 'Rapport de bug', reportHint: 'Rassemble les journaux de la voiture dans un fichier zip à joindre à un ticket. Les noms, adresses et lieux sont remplacés.',
     reportStart: 'Créer un rapport', busy: 'Collecte des journaux. Cela prend quelques minutes, gardez cette page ouverte.',
     failed: 'Le rapport n’a pas pu être créé.', download: 'Télécharger le rapport',
+    update: 'Mise à jour', version: 'Version installée : ', releases: 'Dernière version', choose: 'Choisir le fichier',
+    updateHint: 'Sans ordinateur. Téléchargez install_*.zip de la dernière version avec vos données mobiles, puis choisissez-le ici. La carte M.I.B. doit être dans la voiture.',
+    sending: 'Envoi à la voiture. Gardez cette page ouverte.',
+    ready: 'La mise à jour est sur la carte SD. Voiture garée et contact mis, lancez-la depuis le menu M.I.B., comme pour la première installation.',
+    signature: 'Ce fichier n’est pas une version signée. Rien n’a été modifié.',
+    older: 'Cette version est plus ancienne que celle installée. Pour revenir en arrière, copiez-la sur la carte SD avec un ordinateur.',
+    no_card: 'La carte M.I.B. n’est pas dans la voiture, ou elle est protégée en écriture.',
+    card: 'Impossible d’écrire sur la carte SD. Elle contient toujours le paquet précédent.',
+    package: 'Ce fichier n’est pas un paquet d’installation complet. Rien n’a été modifié.',
+    cut: 'Le transfert s’est interrompu. La carte SD contient toujours le paquet précédent.',
     end: 'Se déconnecter', ended: 'Déconnecté', endedHint: 'Pour vous reconnecter, ouvrez l’accès depuis le téléphone dans les réglages CarPlay de la voiture.' },
   it: {
     code: 'Codice', codeHint: 'Le sei cifre mostrate nelle impostazioni CarPlay, sullo schermo dell’auto.', connect: 'Connetti',
@@ -106,6 +157,16 @@ const TEXTS = {
     report: 'Segnalazione errore', reportHint: 'Raccoglie i log dell’auto in un file zip da allegare a una segnalazione. Nomi, indirizzi e luoghi vengono sostituiti.',
     reportStart: 'Crea una segnalazione', busy: 'Raccolta dei log. Richiede qualche minuto, tieni aperta questa pagina.',
     failed: 'Impossibile creare la segnalazione.', download: 'Scarica la segnalazione',
+    update: 'Aggiornamento', version: 'Versione installata: ', releases: 'Ultima versione', choose: 'Scegli il file',
+    updateHint: 'Senza computer. Scarica install_*.zip dell’ultima versione con i dati mobili, poi sceglilo qui. La scheda M.I.B. deve essere nell’auto.',
+    sending: 'Invio all’auto. Tieni aperta questa pagina.',
+    ready: 'L’aggiornamento è sulla scheda SD. Con l’auto parcheggiata e il quadro acceso, avvialo dal menu M.I.B., come per la prima installazione.',
+    signature: 'Questo file non è una versione firmata. Non è stato modificato nulla.',
+    older: 'Questa versione è precedente a quella installata. Per tornare indietro, copiala sulla scheda SD con un computer.',
+    no_card: 'La scheda M.I.B. non è nell’auto oppure è protetta da scrittura.',
+    card: 'Impossibile scrivere sulla scheda SD. Contiene ancora il pacchetto precedente.',
+    package: 'Questo file non è un pacchetto di installazione completo. Non è stato modificato nulla.',
+    cut: 'Il trasferimento si è interrotto. La scheda SD contiene ancora il pacchetto precedente.',
     end: 'Disconnetti', ended: 'Disconnesso', endedHint: 'Per riconnetterti, apri l’accesso dal telefono nelle impostazioni CarPlay dell’auto.' },
 };
 const language = (navigator.languages || []).map(l => l.slice(0, 2)).find(l => TEXTS[l]) || 'en';
@@ -217,6 +278,79 @@ async function settings(change) {
   if (mine === changes) showSettings(text);
 }
 
+// The files of a zip by name, and how to read each one: only the few parts of the format that a
+// release uses. What it gets wrong, the car refuses.
+async function unzip(blob) {
+  const view = async (from, length) => new DataView(await blob.slice(from, from + length).arrayBuffer());
+  const from = Math.max(0, blob.size - 66000);
+  const tail = await view(from, blob.size - from);
+  let end = tail.byteLength - 22;
+  while (end >= 0 && tail.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) throw 'package';
+  const list = await view(tail.getUint32(end + 16, true), tail.getUint32(end + 12, true));
+  const files = new Map();
+  for (let at = 0; at < list.byteLength;) {
+    const [method, size, nameLength] = [list.getUint16(at + 10, true), list.getUint32(at + 20, true), list.getUint16(at + 28, true)];
+    const start = list.getUint32(at + 42, true);
+    const name = new TextDecoder().decode(new Uint8Array(list.buffer, at + 46, nameLength));
+    files.set(name, async () => {
+      const head = await view(start, 30);
+      const data = start + 30 + head.getUint16(26, true) + head.getUint16(28, true);
+      const packed = blob.slice(data, data + size);
+      return method ? new Response(packed.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob() : packed;
+    });
+    at += 46 + nameLength + list.getUint16(at + 30, true) + list.getUint16(at + 32, true);
+  }
+  return files;
+}
+
+async function give(path, body) {
+  let answer;
+  try { answer = await send('POST', path, body); } catch (error) { throw 'cut'; }
+  if (answer.status === 403) throw 'ended';
+  if (!answer.ok) throw await answer.text();
+}
+
+// The car checks the signature and every file. The page only carries them.
+async function update(zip) {
+  const files = await unzip(zip).catch(() => { throw 'package'; });
+  const read = name => {
+    if (!files.has('mod/' + name)) throw 'package';
+    return files.get('mod/' + name)().catch(() => { throw 'package'; });
+  };
+  if (!files.has('mod/carplay/manifest.sha256.sig')) throw 'signature';
+  const manifest = await read('carplay/manifest.sha256');
+  await give('update', new Blob([manifest, '\0', await read('carplay/manifest.sha256.sig'), '\0', await read('carplay/build_info.txt')]));
+  const names = (await manifest.text()).trimEnd().split('\n').map(line => line.slice(66));
+  for (const [index, name] of names.entries()) {
+    await give('update/' + index, await read(name));
+    $('sent').value = (index + 1) / names.length;
+  }
+  await give('update/ready');
+}
+
+$('choose').addEventListener('click', () => $('package').click());
+$('package').addEventListener('change', async () => {
+  const zip = $('package').files[0];
+  if (!zip) return;
+  const tell = text => { $('updateState').textContent = text; show('updateState', true); };
+  $('package').value = '';
+  $('choose').disabled = true;
+  $('sent').value = 0;
+  show('sent', true);
+  tell(t.sending);
+  try {
+    await update(zip);
+    tell(t.ready);
+  } catch (error) {
+    if (error === 'ended') return ended();
+    tell(t[error] || t.cut);
+  } finally {
+    $('choose').disabled = false;
+    show('sent', false);
+  }
+});
+
 function say(text) {
   $('reportState').textContent = text;
   show('reportState', text !== '');
@@ -234,6 +368,9 @@ async function follow() {
       const zip = await send('GET', 'report.zip');
       if (zip.ok) file = $('download').href = URL.createObjectURL(await zip.blob());
     }
+    show('update', status.update !== 'off' && 'DecompressionStream' in window);
+    const built = new Date(status.update);
+    $('version').textContent = isNaN(built) ? '' : t.version + built.toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' });
     const busy = status.report === 'busy';
     if (busy) wait = 2000;
     $('start').disabled = busy;

@@ -511,7 +511,7 @@ Every release includes a separate `logging_*.zip` in **Assets** ([latest release
 
 Phone and Wi-Fi names, addresses, serial numbers, coordinates and destinations are replaced by placeholders in the numbered folder. The names of the roads you were guided along remain, so read through it before you post it if that matters to you.
 
-With Wireless CarPlay installed, **Save a bug report** at the end of the CarPlay settings menu does steps 2 and 4 without the Green Engineering Menu. **Phone access**, below it, does the same without an SD card: it opens a page for your phone on the car's own Wi-Fi, where you can also change the CarPlay settings and download the report ([how it is protected](docs/wireless-carplay/COMPANION.md)).
+With Wireless CarPlay installed, **Save a bug report** at the end of the CarPlay settings menu does steps 2 and 4 without the Green Engineering Menu. **Phone access**, below it, does the same without an SD card: it opens a page for your phone on the car's own Wi-Fi, where you can also change the CarPlay settings, download the report and put a signed update on the M.I.B. card ([how it is protected](docs/wireless-carplay/COMPANION.md)).
 
 For SSH commands and detailed diagnostics, see [log collection](docs/build-and-deploy/DEPLOY_AND_RELEASE.md#collecting-logs) and [logging options](docs/build-and-deploy/BUILD_SYSTEM.md#logging-options).
 

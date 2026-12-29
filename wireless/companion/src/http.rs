@@ -61,13 +61,18 @@ impl Request {
         Ok(Some(request))
     }
 
+    /// The body, to be read once.
+    pub fn body(&mut self) -> impl Read {
+        self.stream.by_ref().take(self.length)
+    }
+
     /// The body as text, refused beyond `limit` bytes.
     pub fn text(&mut self, limit: u64) -> Result<String> {
         if self.length > limit {
             return Err(invalid("body too long"));
         }
         let mut text = String::new();
-        self.stream.by_ref().take(self.length).read_to_string(&mut text)?;
+        self.body().read_to_string(&mut text)?;
         if text.len() as u64 != self.length {
             return Err(ErrorKind::UnexpectedEof.into());
         }

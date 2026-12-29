@@ -27,7 +27,7 @@ Add the public half to [`allowed_signers`](../../deploy/release/allowed_signers)
 CARPLAY_SIGN_KEY=~/.ssh/mib2q_release ./scripts/prepare_install.sh
 ```
 
-The private key stays off the repository and off GitHub, Actions secrets included: whoever has it can sign an install package. Keep a copy offline. To replace a key, add the new line first, and remove the old one a release later. A build with uncommitted changes is not signed.
+The private key stays off the repository and off GitHub, Actions secrets included: whoever has it can sign an install package. Keep a copy offline. To replace a key, add the new line first, and remove the old one a release later: a car only accepts [an update from the phone](../wireless-carplay/COMPANION.md) signed with a key that its installed version knows. A build with uncommitted changes is not signed.
 
 Anyone can check a download, on Linux, macOS or Windows (OpenSSH 8.1 or newer):
 

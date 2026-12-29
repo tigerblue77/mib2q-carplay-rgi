@@ -48,6 +48,7 @@ OWNED="/mnt/app/root/hooks/libcarplay_hook.so
 /mnt/app/root/hooks/carplay-companion
 /mnt/app/root/hooks/carplay_companion.sh
 /mnt/app/root/hooks/carplay_report.sh
+/mnt/app/root/hooks/carplay_build.txt
 /mnt/app/root/hooks/carplay_pf_dynamic.enabled
 /mnt/app/root/hooks/carplay_pf_watch
 /mnt/app/eso/hmi/lsd/jars/carplay_hook.jar

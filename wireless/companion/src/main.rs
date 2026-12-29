@@ -16,6 +16,8 @@ mod access;
 mod http;
 mod process;
 mod report;
+mod signature;
+mod update;
 mod web;
 mod zip;
 
@@ -24,10 +26,14 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use update::Updates;
 use web::Web;
 
 const MENU: &str = "127.0.0.1:19812";
 const REPORT_SCRIPT: &str = "/mnt/app/root/hooks/carplay_report.sh";
+/// Written by the installer: the version that runs.
+const BUILD_INFO: &str = "/mnt/app/root/hooks/carplay_build.txt";
+const ALLOWED_SIGNERS: &str = include_str!("../../../deploy/release/allowed_signers");
 const RECONNECT: Duration = Duration::from_secs(1);
 const LINE_BYTES: u64 = 8 * 1024;
 
@@ -121,10 +127,16 @@ fn main() {
     }));
     let address = setting("CP_COMPANION_ADDR", MENU);
     let report_script = setting("CP_REPORT_SCRIPT", REPORT_SCRIPT);
+    // Read from a file in the tests only.
+    let signers = std::env::var("CP_ALLOWED_SIGNERS").ok().and_then(|path| std::fs::read_to_string(path).ok());
+    let updates = Updates::new(
+        signers.as_deref().unwrap_or(ALLOWED_SIGNERS),
+        &std::fs::read_to_string(setting("CP_BUILD_INFO", BUILD_INFO)).unwrap_or_default(),
+    );
     let menu = Arc::new(Mutex::new(Link::default()));
     let told = Arc::clone(&menu);
     let companion = Arc::new(Companion {
-        web: Web::new(report_script.clone(), move |line| told.lock().unwrap().say(line)),
+        web: Web::new(report_script.clone(), updates, move |line| told.lock().unwrap().say(line)),
         report_script,
         menu,
     });

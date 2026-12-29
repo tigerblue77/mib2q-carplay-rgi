@@ -239,6 +239,7 @@ for h in libcarplay_hook.so libcarplay_apac.so wireless-daemon dio_owner_exec wi
     [ -x "$U/mnt/app/root/hooks/$h" ] || fail fresh "missing executable hook $h"
 done
 [ -f "$U/mnt/app/root/hooks/carplay.env" ] || fail fresh "missing shared carplay.env"
+cmp -s "$U/mnt/app/root/hooks/carplay_build.txt" "$MOD/carplay/build_info.txt" || fail fresh "missing installed version"
 # the receiver layout found in this unit's own libairplay.so, for the hook's load-time check
 grep -qx 'airplay210-profile 1' "$U/mnt/app/root/hooks/airplay210.profile" || fail fresh "receiver profile missing"
 grep -qx 'fp=0x6c324' "$U/mnt/app/root/hooks/airplay210.profile" &&
@@ -328,7 +329,7 @@ run_uninstall false && fail uninstall "accepted unreadable firmware train"
 # ---- 3. Standalone uninstall back to byte-exact stock ----
 run_uninstall || fail uninstall "uninstall failed"
 [ ! -e "$U/mnt/app/root/.carplay-stock-train" ] || fail uninstall "train marker retained"
-for h in carplay.env wireless-daemon mdns_probe dio_owner_exec wireless_runtime wireless_autoconf carplay_install_prep wireless_si_runtime.sh pf_reload_wireless.sh rc_local_manage.sh airplay210.profile carplay-companion carplay_companion.sh carplay_report.sh; do
+for h in carplay.env wireless-daemon mdns_probe dio_owner_exec wireless_runtime wireless_autoconf carplay_install_prep wireless_si_runtime.sh pf_reload_wireless.sh rc_local_manage.sh airplay210.profile carplay-companion carplay_companion.sh carplay_report.sh carplay_build.txt; do
     [ ! -e "$U/mnt/app/root/hooks/$h" ] || fail uninstall "$h not removed"
 done
 cmp -s "$U/mnt/app/eso/bin/apps/btstack" "$US_APP/eso/bin/apps/btstack" || fail uninstall "btstack not restored"

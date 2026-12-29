@@ -8,7 +8,7 @@ _What the CarPlay menu cannot do from the HMI's Java, and the page for the phone
 
 ## 📋 What it is
 
-`carplay-companion` is a small Rust program without dependencies. `rc.local` starts it with the wireless stack, and starts it again if it ends. It connects to the menu (`CompanionServer.java`, `127.0.0.1:19812`) and waits. Units without the wireless stack have neither the program nor its rows.
+`carplay-companion` is a small Rust program. Its only dependencies check a signed update (Ed25519 and SHA-256, vendored in the crate). `rc.local` starts it with the wireless stack, and starts it again if it ends. It connects to the menu (`CompanionServer.java`, `127.0.0.1:19812`) and waits. Units without the wireless stack have neither the program nor its rows.
 
 | From the menu | To the menu | Row |
 |---|---|---|
@@ -18,7 +18,7 @@ _What the CarPlay menu cannot do from the HMI's Java, and the page for the phone
 
 ## 🔐 Phone access
 
-The driver presses "Phone access" on the MMI. The row then shows an address and a code of six digits. A phone on the car's Wi-Fi opens the address, enters the code, and can change the CarPlay settings, create a bug report and download it. Nothing listens before that.
+The driver presses "Phone access" on the MMI. The row then shows an address and a code of six digits. A phone on the car's Wi-Fi opens the address, enters the code, and can change the CarPlay settings, create a bug report and download it, and send an update. Nothing listens before that.
 
 | Risk | What limits it |
 |---|---|
@@ -43,6 +43,24 @@ Wireless CarPlay, wired CarPlay and internet over Wi-Fi stay on the MMI only (`M
 
 `carplay_report.sh phone` needs no SD card. It writes the cleaned files to `/mnt/ota/system/carplay_report`, beside the unit's own core dumps, and lists them. The companion puts them in a zip file in memory and deletes them. What a power cut leaves there is deleted by the next run.
 
+## ⬆️ An update from the phone
+
+The phone downloads `install_*.zip` with its mobile data and the page sends it to the car. The car prepares the M.I.B. card, and the driver starts the installer from the M.I.B. menu as usual. Nothing is installed from the page, and the car itself downloads nothing.
+
+1. The page opens the zip and sends `manifest.sha256`, its signature and `build_info.txt`.
+2. The car checks the signature against the keys of [`allowed_signers`](../../deploy/release/allowed_signers), which are built into the companion ([signed releases](../build-and-deploy/DEPLOY_AND_RELEASE.md#signed-releases)). It refuses a version built before the installed one: an old release stays signed, with its old defects.
+3. The page sends each file by its line in the manifest. The car writes it in `mod.new` on the card and compares its SHA-256.
+4. Once all the files are there, `mod` becomes `mod.old` and `mod.new` becomes `mod`. An own MFi identity in `mod/mfi` is copied. Older packages of this project are deleted, and any other script that was in `mod` is kept.
+
+| If | Then |
+|---|---|
+| The transfer or the power is cut | `mod` is still the previous package. The next transfer starts again in an empty `mod.new`. |
+| The power is cut between the two renames | The card has no `mod`, so M.I.B. has nothing to run. Send the update again. |
+| A file on the card is damaged later | The installer checks every file against the manifest before it changes anything. |
+| The release is signed with a key that the installed version does not know | It is refused. Copy it to the card with a computer once. |
+
+The card is the first of `/fs/sda0` and `/fs/sdb0` that holds `apps` and `esd`, the folders of M.I.B., and not `navDatabase`. The section is not on the page while `allowed_signers` has no key, or when the browser cannot open a zip (before iOS 16.4). A home-made build still goes on the card with a computer.
+
 ## ✅ Checks
 
 ```sh
@@ -52,4 +70,4 @@ sh scripts/test_logging_mib.sh
 python3 tests/upmix_lang_test.py
 ```
 
-To verify on a unit: whether port 8080 is free, whether the page opens while the phone uses wireless CarPlay, and the playback while a report is made.
+To verify on a unit: whether port 8080 is free, whether the page opens while the phone uses wireless CarPlay, and the playback while a report is made. For an update: whether the phone keeps its mobile data on the car's Wi-Fi, the time a whole package takes, a rename of a folder on the FAT card, and a card taken out during the transfer.

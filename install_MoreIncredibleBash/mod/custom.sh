@@ -1187,6 +1187,8 @@ patch_wireless() {
                 carplay-companion carplay_companion.sh carplay_report.sh; do
         install_one "$WDIR/hooks/$name" "/mnt/app/root/hooks/$name" 755 || return 1
     done
+    # The version that runs, for the updates sent from a phone.
+    install_one "$RES/build_info.txt" /mnt/app/root/hooks/carplay_build.txt 644 || return 1
     install_mfi_identity || return 1
     # After the files it starts.
     install_one "$WDIR/si_startup" "$SI_BIN" 755 || return 1
@@ -1216,7 +1218,7 @@ uninstall_wireless() {
              /mnt/app/root/hooks/carplay_install_prep /mnt/app/root/hooks/wireless_si_runtime.sh \
              /mnt/app/root/hooks/pf_reload_wireless.sh /mnt/app/root/hooks/rc_local_manage.sh \
              /mnt/app/root/hooks/carplay-companion /mnt/app/root/hooks/carplay_companion.sh \
-             /mnt/app/root/hooks/carplay_report.sh \
+             /mnt/app/root/hooks/carplay_report.sh /mnt/app/root/hooks/carplay_build.txt \
              "$AIRPLAY_PROFILE"; do
         [ -e "$f" ] && rm -f "$f"
     done

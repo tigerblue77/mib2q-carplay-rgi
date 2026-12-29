@@ -162,6 +162,7 @@ class Unit:
                      'wireless_autoconf', 'carplay_install_prep', 'wireless_si_runtime.sh',
                      'carplay-companion', 'carplay_companion.sh', 'carplay_report.sh'):
             put(wireless / 'hooks' / name, ('hook %s %s' % (version, name)).encode(), 0o755)
+        put(res / 'build_info.txt', b'built_at=%s\n' % version.encode())
         put(wireless / 'hooks/rc_local_manage.sh', (res / 'rc_local_manage.sh').read_bytes(), 0o755)
         put(wireless / 'mfi/certificate.p7b', b'certificate')
         put(wireless / 'mfi/identity.pk8', b'key')
