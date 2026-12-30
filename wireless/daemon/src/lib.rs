@@ -1751,9 +1751,11 @@ fn handle_rfcomm_generation_change<S: Read + Write, A: control::AuthProvider>(
     let preserve_synthetic_probe = !old_rfcomm_owned
         && if link.generation().is_some() {
             // Live RFCOMM connected: only keep a synthetic probe alive if the user
-            // explicitly tapped a different phone on the HMI. Background cold-start
+            // explicitly tapped a phone on the HMI. This includes the phone that just
+            // connected: the tap itself dials its RFCOMM, and the probe is the only way
+            // in if that phone then sends no 0x4300 available=true. Background cold-start
             // probes yield immediately so they cannot steal SI admission mid-handshake.
-            lost_link.blocks_rfcomm_peer(peer.as_ref().map(|p| p.key.as_str()))
+            lost_link.has_manual_priority()
         } else {
             // RFCOMM dropped: keep any in-flight synthetic probe or manual tap alive.
             lost_link.is_busy() || lost_link.has_manual_priority()
@@ -5822,6 +5824,22 @@ mod tests {
         tag: &str,
         script: impl FnOnce(&mut WifiTogglePhone) -> usize + Send + 'static,
     ) -> usize {
+        run_phone(tag, carplay_control::testing::ScriptedOps::default(), HmiTap::default(), script)
+    }
+
+    /// A tap on the phone in the car's list, and the CarPlay starts made over Wi-Fi only.
+    #[derive(Clone, Default)]
+    struct HmiTap {
+        pending: std::sync::Arc<std::sync::atomic::AtomicBool>,
+        wifi_starts: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    fn run_phone(
+        tag: &str,
+        ops: impl carplay_control::ConnectorOps,
+        tap: HmiTap,
+        script: impl FnOnce(&mut WifiTogglePhone) -> usize + Send + 'static,
+    ) -> usize {
         use std::sync::atomic::{AtomicBool, Ordering};
         use std::sync::{Arc, Mutex};
 
@@ -5835,9 +5853,12 @@ mod tests {
                 Ok(challenge.to_vec())
             }
         }
-        struct PhaseControl(Arc<Mutex<receiver_control::ReceiverPhase>>);
+        struct PhaseControl(Arc<Mutex<receiver_control::ReceiverPhase>>, HmiTap);
         impl receiver_control::ReceiverControl for PhaseControl {
-            fn start(&mut self, _: u32) -> io::Result<()> {
+            fn start(&mut self, generation: u32) -> io::Result<()> {
+                if generation >= 0x8000_0000 {
+                    self.1.wifi_starts.fetch_add(1, Ordering::AcqRel);
+                }
                 *self.0.lock().unwrap() = receiver_control::ReceiverPhase::Waiting;
                 Ok(())
             }
@@ -5846,6 +5867,10 @@ mod tests {
             }
             fn pairing_identity(&mut self, _: u32) -> io::Result<String> {
                 Ok("id-123".into())
+            }
+            fn take_manual_connect(&mut self) -> Option<u32> {
+                // Not 1: other tests leave a tapped peer for that number in /tmp.
+                self.1.pending.swap(false, Ordering::AcqRel).then_some(77)
             }
             fn poll(&mut self) -> io::Result<receiver_control::ReceiverPhase> {
                 Ok(*self.0.lock().unwrap())
@@ -5892,7 +5917,7 @@ mod tests {
         std::fs::write(&policy_path, "wireless=1\nauto=1\nlast_used=bt:54:D4:A9:52:E2:F8\n").unwrap();
 
         let phase = Arc::new(Mutex::new(receiver_control::ReceiverPhase::Unknown));
-        let receiver = receiver_control::ReceiverWorker::new(PhaseControl(Arc::clone(&phase)));
+        let receiver = receiver_control::ReceiverWorker::new(PhaseControl(Arc::clone(&phase), tap));
         let inbound = Arc::new(Mutex::new(VecDeque::new()));
         let outbound = Arc::new(Mutex::new(VecDeque::new()));
         let stop = Arc::new(AtomicBool::new(false));
@@ -5918,7 +5943,7 @@ mod tests {
             &mut tunnel,
             None,
             policy_path.clone(),
-            carplay_control::ConnectorSlot::new(carplay_control::testing::ScriptedOps::default()),
+            carplay_control::ConnectorSlot::new(ops),
         );
         let starts = driver.join().unwrap();
         let _ = std::fs::remove_file(&policy_path);
@@ -7049,6 +7074,99 @@ mod tests {
             !saw_disconnect,
             "authenticated RFCOMM link must NOT be disconnected by the 18s handshake watchdog"
         );
+    }
+
+    /// The user taps a phone while it is not on Bluetooth: the car dials it and probes it
+    /// over Wi-Fi at once. Its Bluetooth comes up first, then the phone answers the probe.
+    /// Returns the CarPlay starts made over Bluetooth (0x4301) and over Wi-Fi only.
+    fn tap_phone_whose_bluetooth_connects_first(tag: &str, offer: Option<bool>) -> (usize, usize) {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        #[derive(Clone, Default)]
+        struct SlowWifiPhone {
+            probed: Arc<AtomicBool>,
+            on_wifi: Arc<AtomicBool>,
+        }
+        impl carplay_control::ConnectorOps for SlowWifiPhone {
+            fn discover(
+                &self,
+                _: &str,
+                timeout: Duration,
+                permission: &AtomicBool,
+            ) -> Result<carplay_control::Controller, String> {
+                self.probed.store(true, Ordering::Release);
+                let deadline = Instant::now() + timeout.min(Duration::from_secs(5));
+                while Instant::now() < deadline {
+                    if !permission.load(Ordering::Acquire) {
+                        return Err("cancelled".into());
+                    }
+                    if self.on_wifi.load(Ordering::Acquire) {
+                        return Ok(carplay_control::Controller {
+                            address: "127.0.0.1:7001".parse().unwrap(),
+                            host_name: "tapped-iphone.local.".into(),
+                        });
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err("timeout".into())
+            }
+            fn reach(&self, _: &carplay_control::Controller) -> io::Result<()> {
+                Ok(())
+            }
+            fn connect(
+                &self,
+                _: &carplay_control::Controller,
+                _: u64,
+                _: &str,
+                _: &AtomicBool,
+            ) -> io::Result<u16> {
+                Ok(200)
+            }
+            fn pause(&self, _: &AtomicBool) -> bool {
+                false
+            }
+        }
+
+        let wifi = SlowWifiPhone::default();
+        let tap = HmiTap::default();
+        let (ops, hmi) = (wifi.clone(), tap.clone());
+        let bt_starts = run_phone(tag, ops, tap.clone(), move |phone| {
+            hmi.pending.store(true, Ordering::Release);
+            assert!(
+                phone.run_until(Duration::from_secs(5), |_| wifi.probed.load(Ordering::Acquire)),
+                "the tap must start a Wi-Fi probe"
+            );
+            phone.connect_bluetooth();
+            if let Some(available) = offer {
+                phone.report_status(available);
+                phone.offer(available);
+            }
+            phone.run_until(Duration::from_millis(300), |_| false);
+            wifi.on_wifi.store(true, Ordering::Release);
+            let started =
+                |p: &WifiTogglePhone| p.starts + hmi.wifi_starts.load(Ordering::Acquire) > 0;
+            phone.run_until(Duration::from_secs(4), started);
+            // Leave time for a second start, which must not come.
+            phone.run_until(Duration::from_millis(500), |_| false);
+            phone.starts
+        });
+        (bt_starts, tap.wifi_starts.load(Ordering::Acquire))
+    }
+
+    #[test]
+    fn tapped_phone_starts_over_wifi_when_its_bluetooth_connects_without_an_offer() {
+        assert_eq!(tap_phone_whose_bluetooth_connects_first("tap_silent", None), (0, 1));
+    }
+
+    #[test]
+    fn tapped_phone_starts_over_wifi_when_its_bluetooth_declines() {
+        assert_eq!(tap_phone_whose_bluetooth_connects_first("tap_declined", Some(false)), (0, 1));
+    }
+
+    #[test]
+    fn tapped_phone_starts_once_over_bluetooth_when_it_offers_carplay() {
+        assert_eq!(tap_phone_whose_bluetooth_connects_first("tap_offer", Some(true)), (1, 0));
     }
 
     #[test]
